@@ -257,6 +257,14 @@
 </head>
 <body>
     <h1><i class="fas fa-search-location"></i> IP Lookup</h1>
+    <div class="top-controls">
+        <button id="theme-toggle" class="control-btn">
+            <i class="fas fa-moon"></i> Toggle Theme
+        </button>
+        <button id="api-settings" class="control-btn">
+            <i class="fas fa-key"></i> API Settings
+        </button>
+    </div>
     <input type="text" id="ip-input" placeholder="Enter IP address">
     <div class="button-group">
         <button id="lookup-btn"><i class="fas fa-search"></i> Lookup</button>
@@ -311,6 +319,26 @@
             </div>
         </div>
     </footer>
+
+    <div id="api-modal" class="modal">
+        <div class="modal-content">
+            <h2>API Settings</h2>
+            <div class="api-form">
+                <div class="api-input">
+                    <label for="virustotal-key">VirusTotal API Key:</label>
+                    <input type="password" id="virustotal-key" placeholder="Enter API key">
+                </div>
+                <div class="api-input">
+                    <label for="shodan-key">Shodan API Key:</label>
+                    <input type="password" id="shodan-key" placeholder="Enter API key">
+                </div>
+            </div>
+            <div class="modal-buttons">
+                <button id="save-api-keys">Save</button>
+                <button id="close-modal">Cancel</button>
+            </div>
+        </div>
+    </div>
 
     <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
