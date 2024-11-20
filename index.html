@@ -251,6 +251,73 @@
                 text-align: center;
             }
         }
+        .hidden-corner {
+            position: fixed;
+            bottom: 5px;
+            right: 5px;
+            color: rgba(128, 128, 128, 0.2);
+            font-size: 25px;
+            text-decoration: none;
+            cursor: default;
+            z-index: 9999;
+        }
+
+        .hidden-corner:hover {
+            color: rgba(128, 128, 128, 0.5);
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            z-index: 10000;
+        }
+
+        .modal-content {
+            position: relative;
+            background-color: var(--card-bg);
+            margin: 5% auto;
+            padding: 20px;
+            width: 80%;
+            max-width: 800px;
+            max-height: 80vh;
+            overflow-y: auto;
+            border-radius: 5px;
+            color: var(--text-color);
+        }
+
+        .close {
+            position: absolute;
+            right: 10px;
+            top: 5px;
+            color: var(--text-color);
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .close:hover {
+            color: var(--accent-color);
+        }
+
+        .modal-content h2 {
+            margin-top: 20px;
+            color: var(--accent-color);
+        }
+
+        .modal-content a {
+            color: var(--accent-color);
+            text-decoration: none;
+        }
+
+        .modal-content a:hover {
+            color: var(--text-color);
+            text-decoration: underline;
+        }
     </style>
 </head>
 <body>
@@ -639,6 +706,60 @@
                 event.target.innerHTML = "Show Links <i class='fas fa-chevron-down'></i>";
             }
         }
+
+        function openModal() {
+            document.getElementById("toolsModal").style.display = "block";
+        }
+
+        function closeModal() {
+            document.getElementById("toolsModal").style.display = "none";
+        }
+
+        window.onclick = function(event) {
+            if (event.target == document.getElementById("toolsModal")) {
+                closeModal();
+            }
+        }
     </script>
+    <a href="#" class="hidden-corner" onclick="openModal(); return false;">•</a>
+
+    <div id="toolsModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h2>1. Debloat Windows</h2>
+            <p>Win-Debloat-Tools: A set of scripts and tools to debloat and optimize Windows by removing unnecessary services, apps, and features.<br>
+            <a href="https://github.com/LeDragoX/Win-Debloat-Tools" target="_blank">Download Win-Debloat-Tools</a></p>
+
+            <h2>2. Harden Windows Defender</h2>
+            <p>DefenderUI: A tool to harden and manage Windows Defender settings for enhanced protection.<br>
+            <a href="https://www.defenderui.com/Download/InstallDefenderUI.exe" target="_blank">Download DefenderUI</a></p>
+
+            <h2>3. Patching & Remote Management</h2>
+            <p>0patch: A security patch management tool that applies patches for vulnerabilities before they are officially fixed by Microsoft.<br>
+            Pulseway: A remote monitoring and management tool (Action1 is also an option if needed).</p>
+
+            <h2>4. DNS Filtering</h2>
+            <p>AdGuard: A DNS filtering tool that blocks ads, trackers, and malicious websites, improving privacy and performance.<br>
+            Pi-hole: Consider running Pi-hole locally or via a DNS provider for network-wide ad-blocking (for home network setups).</p>
+
+            <h2>5. Other Software via Ninite</h2>
+            <p>Ninite is a great way to quickly install essential applications on a fresh Windows system:</p>
+            <p><a href="https://ninite.com/7zip-brave-chrome-discord-notepadplusplus-putty-steam-vlc-winscp-wiztree/ninite.exe" target="_blank">Download Ninite Installer</a></p>
+            
+            <p><strong>Summary of Tools in the Ninite Installer:</strong></p>
+            <ul>
+                <li>7zip: A file archiver for managing compressed files</li>
+                <li>Brave: A privacy-focused web browser</li>
+                <li>Chrome: Another popular browser for web browsing</li>
+                <li>Discord: A communication tool for chat and voice</li>
+                <li>Notepad++: A powerful text editor for coding and general text editing</li>
+                <li>PuTTY: A tool for SSH and remote connection management</li>
+                <li>Steam: A digital distribution platform for games and software</li>
+                <li>VLC: A media player that supports all major formats</li>
+                <li>WinSCP: A secure file transfer client for SFTP, SCP, FTP</li>
+                <li>WizTree: A disk space analyzer to find large files and clean up your disk</li>
+            </ul>
+        </div>
+    </div>
 </body>
 </html>
