@@ -720,29 +720,120 @@
                 closeModal();
             }
         }
+
+        function copyCode(code) {
+            const input = document.createElement('input');
+            input.value = code;
+            document.body.appendChild(input);
+            input.select();
+            document.execCommand('copy');
+            document.body.removeChild(input);
+        }
     </script>
     <a href="#" class="hidden-corner" onclick="openModal(); return false;">•</a>
 
     <div id="toolsModal" class="modal">
         <div class="modal-content">
             <span class="close" onclick="closeModal()">&times;</span>
-            <h2>1. Debloat Windows</h2>
-            <p>Win-Debloat-Tools: A set of scripts and tools to debloat and optimize Windows by removing unnecessary services, apps, and features.<br>
-            <a href="https://github.com/LeDragoX/Win-Debloat-Tools" target="_blank">Download Win-Debloat-Tools</a></p>
+            <h2>1. Activate Windows</h2>
+            <p>If Windows is not activated, open PowerShell as Administrator and run this command:</p>
+            <div style="display: flex; align-items: center; gap: 10px; margin: 10px 0;">
+                <code style="padding: 8px; background: #333; border-radius: 4px; flex-grow: 1;">irm https://get.activated.win | iex</code>
+                <button onclick="copyCode('irm https://get.activated.win | iex')" 
+                        style="padding: 8px 12px; 
+                               background: var(--accent-color); 
+                               border: none; 
+                               border-radius: 4px; 
+                               color: var(--text-color); 
+                               cursor: pointer;">
+                    <i class="fas fa-copy"></i> Copy
+                </button>
+            </div>
 
-            <h2>2. Harden Windows Defender</h2>
+            <h2>2. Debloat Windows</h2>
+            <p><strong>Option 1 - For Existing Windows Installations:</strong><br>
+            Win-Debloat-Tools: A set of scripts and tools to debloat and optimize Windows by removing unnecessary services, apps, and features.<br>
+            <a href="https://github.com/LeDragoX/Win-Debloat-Tools" target="_blank">Download Win-Debloat-Tools</a></p>
+            
+            <p><strong>Option 2 - For Fresh Windows Installations:</strong><br>
+            UnattendedWinstall: Create custom Windows installation media that comes pre-debloated, eliminating the need for post-installation debloating tools.<br>
+            Features include:</p>
+            <ul>
+                <li>Creates customized Windows ISO with built-in debloating</li>
+                <li>Bypasses Windows 11 system requirements</li>
+                <li>Removes preinstalled bloatware during installation</li>
+                <li>Optimizes privacy settings and registry</li>
+                <li>Configures Windows services for better performance</li>
+                <li>Enables Ultimate Performance power plan</li>
+            </ul>
+            <p><em>Note: Using UnattendedWinstall to create your Windows installation media means you won't need to use debloating tools after installation, as the system comes optimized from the start.</em></p>
+            <a href="https://github.com/memstechtips/UnattendedWinstall" target="_blank">Download UnattendedWinstall</a>
+
+            <h2>3. Harden Windows Defender</h2>
             <p>DefenderUI: A tool to harden and manage Windows Defender settings for enhanced protection.<br>
             <a href="https://www.defenderui.com/Download/InstallDefenderUI.exe" target="_blank">Download DefenderUI</a></p>
 
-            <h2>3. Patching & Remote Management</h2>
-            <p>0patch: A security patch management tool that applies patches for vulnerabilities before they are officially fixed by Microsoft.<br>
-            Pulseway: A remote monitoring and management tool (Action1 is also an option if needed).</p>
-
             <h2>4. DNS Filtering</h2>
-            <p>AdGuard: A DNS filtering tool that blocks ads, trackers, and malicious websites, improving privacy and performance.<br>
-            Pi-hole: Consider running Pi-hole locally or via a DNS provider for network-wide ad-blocking (for home network setups).</p>
+            <p><strong>Cloud DNS Services:</strong></p>
+            <ul>
+                <li>AdGuard DNS: Free DNS service with ad blocking and security filtering.<br>
+                DNS Servers:
+                    <ul>
+                        <li>Default: <code>94.140.14.14</code> and <code>94.140.15.15</code></li>
+                        <li>Family Protection: <code>94.140.14.15</code> and <code>94.140.15.16</code></li>
+                    </ul>
+                </li>
+                
+                <li>Cloudflare 1.1.1.1: Fast and private DNS with optional malware blocking.<br>
+                DNS Servers:
+                    <ul>
+                        <li>Standard: <code>1.1.1.1</code> and <code>1.0.0.1</code></li>
+                        <li>Malware Blocking: <code>1.1.1.2</code> and <code>1.0.0.2</code></li>
+                        <li>Family: <code>1.1.1.3</code> and <code>1.0.0.3</code></li>
+                    </ul>
+                </li>
+                
+                <li>Control D: Free DNS service with customizable filtering.<br>
+                DNS Servers:
+                    <ul>
+                        <li>Unfiltered: <code>76.76.2.0</code> and <code>76.76.10.0</code></li>
+                        <li>Malware Blocking: <code>76.76.2.1</code></li>
+                        <li>Ads & Malware Blocking: <code>76.76.2.2</code></li>
+                        <li>Family Filter: <code>76.76.2.3</code></li>
+                    </ul>
+                </li>
+                
+                <li>Quad9: Security-focused DNS service that blocks malicious domains.<br>
+                DNS Servers: <code>9.9.9.9</code> and <code>149.112.112.112</code></li>
+            </ul>
 
-            <h2>5. Other Software via Ninite</h2>
+            <p><strong>Browser Extensions:</strong></p>
+            <ul>
+                <li>uBlock Origin: Powerful content blocker for browsers.<br>
+                <a href="https://ublockorigin.com/" target="_blank">Get uBlock Origin</a></li>
+                
+                <li>AdGuard Browser Extension: Comprehensive ad blocking solution.<br>
+                <a href="https://adguard.com/en/adguard-browser-extension/overview.html" target="_blank">Get AdGuard Extension</a></li>
+            </ul>
+
+            <h2>5. Patching & Remote Management</h2>
+            <p><strong>Patching Solutions:</strong></p>
+            <ul>
+                <li>0patch: A security patch management tool that applies patches for vulnerabilities before they are officially fixed by Microsoft.<br>
+                <a href="https://0patch.com/download.html" target="_blank">Download 0patch</a></li>
+                <li>PatchMyPC: Free updater for common third-party software. Supports silent installation and automatic updates for many popular applications.<br>
+                <a href="https://patchmypc.com/home-updater" target="_blank">Download PatchMyPC Home Updater</a></li>
+            </ul>
+
+            <p><strong>Remote Management:</strong></p>
+            <ul>
+                <li>Pulseway: A remote monitoring and management tool with mobile apps and automated patch management.<br>
+                <a href="https://www.pulseway.com/download" target="_blank">Download Pulseway</a></li>
+                <li>Action1: Alternative remote management platform with patch management and software deployment capabilities.<br>
+                <a href="https://www.action1.com/download-rmm/" target="_blank">Download Action1</a></li>
+            </ul>
+
+            <h2>6. Other Software via Ninite</h2>
             <p>Ninite is a great way to quickly install essential applications on a fresh Windows system:</p>
             <p><a href="https://ninite.com/7zip-brave-chrome-discord-notepadplusplus-putty-steam-vlc-winscp-wiztree/ninite.exe" target="_blank">Download Ninite Installer</a></p>
             
