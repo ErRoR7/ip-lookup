@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
@@ -177,10 +178,10 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
       <label class="chk"><input type="checkbox" id="srcRdap" checked> RDAP <span class="muted">(netblock, abuse contact)</span></label>
       <label class="chk"><input type="checkbox" id="srcDns" checked> DNS / reverse DNS</label>
       <label class="chk"><input type="checkbox" id="srcCt" checked> Certificate transparency</label>
-      <label class="chk"><input type="checkbox" id="srcBgp" checked> BGP <span class="muted">(prefixes, RIR)</span></label>
+      <label class="chk"><input type="checkbox" id="srcBgp" checked> BGP <span class="muted">(RIPEstat)</span></label>
       <label class="chk"><input type="checkbox" id="srcShodan" checked> Shodan <span class="muted">(ports, CVEs)</span></label>
       <label class="chk"><input type="checkbox" id="srcUrlscan" checked> urlscan.io</label>
-      <label class="chk"><input type="checkbox" id="srcPdns" checked> Passive DNS</label>
+      <label class="chk"><input type="checkbox" id="srcPdns" checked> Passive DNS <span class="muted">(hackertarget)</span></label>
       <label class="chk"><input type="checkbox" id="srcDnsbl"> DNSBL <span class="muted">(slower)</span></label>
       <label class="chk"><input type="checkbox" id="srcIplogs" checked> VPN / proxy <span class="muted">(IPLogs)</span></label>
       <label class="chk"><input type="checkbox" id="srcTor" checked> Tor exit</label>
@@ -266,7 +267,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
                 <a href="https://www.robtex.com" target="_blank" rel="noopener noreferrer">Robtex</a>
                 <a href="https://viewdns.info" target="_blank" rel="noopener noreferrer">ViewDNS.info</a>
                 <a href="https://www.dnslytics.com" target="_blank" rel="noopener noreferrer">DNSlytics</a>
-                <a href="https://bgpview.io" target="_blank" rel="noopener noreferrer">BGPView</a>
+                <a href="https://stat.ripe.net" target="_blank" rel="noopener noreferrer">RIPEstat</a>
                 <a href="https://www.ipvoid.com" target="_blank" rel="noopener noreferrer">IPVoid</a>
             </div>
             <div class="footer-group">
@@ -441,7 +442,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
 /* ================================================================
    IP Lookup & Enrich — SOC-style single file.
    Keyless enrichment only: ipwho.is/ipapi.co, rdap.org, DoH,
-   crt.sh, api.bgpview.io. No data leaves the browser except to
+   crt.sh, stat.ripe.net. No data leaves the browser except to
    these public APIs.
    ================================================================ */
 /* ---------------- utils ---------------- */
@@ -733,19 +734,29 @@ async function enrichCt(domain) {
   return data;
 }
 
-/* ---------------- enrichment: BGP ---------------- */
+/* ---------------- enrichment: BGP/ASN via RIPEstat (bgpview.io is dead since mid-2026) ---------------- */
 async function enrichBgp(ip) {
   const ck = cacheGet('bgp:' + ip);
   if (ck) return { ...ck, _cached: true };
-  const data = await timed(`BGP ${ip}`, async () => {
-    const r = await fetch(`https://api.bgpview.io/ip/${encodeURIComponent(ip)}`);
+  const data = await timed(`RIPEstat ${ip}`, async () => {
+    const r = await fetch(`https://stat.ripe.net/data/network-info/data.json?resource=${encodeURIComponent(ip)}`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const d = (await r.json()).data || {};
-    return {
-      prefixes: (d.prefixes || []).map(p =>
-        `${p.prefix} — AS${p.asn.asn} ${p.asn.name || p.name || ''}`.trim()),
-      rir: d.rir_allocation?.rir_name || '',
-    };
+    const j = await r.json();
+    const d = j.data || {};
+    const out = { asns: d.asns || [], prefix: d.prefix || '', prefixes: [], prefixTotal: 0 };
+    const asn = (d.asns || [])[0];
+    if (asn) {
+      try {
+        const r2 = await fetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(asn)}`);
+        if (r2.ok) {
+          const j2 = await r2.json();
+          const all = ((j2.data || {}).prefixes || []).map(p => p.prefix).filter(Boolean);
+          out.prefixTotal = all.length;
+          out.prefixes = all.slice(0, 10);
+        }
+      } catch { /* non-fatal */ }
+    }
+    return out;
   });
   cacheSet('bgp:' + ip, data);
   return data;
@@ -791,26 +802,25 @@ async function enrichUrlscan(indicator, type) {
   return data;
 }
 
-/* ---------------- enrichment: ThreatMiner passive DNS (keyless) ---------------- */
+/* ---------------- enrichment: passive DNS via hackertarget (replaces flaky ThreatMiner) ---------------- */
 async function enrichPdns(target, isIp) {
   const ck = cacheGet('pdns:' + target);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`pDNS ${target}`, async () => {
-    const url = isIp
-      ? `https://api.threatminer.org/v2/host.php?q=${encodeURIComponent(target)}&rt=2`
-      : `https://api.threatminer.org/v2/domain.php?q=${encodeURIComponent(target)}&rt=2`;
-    const r = await fetch(url);
+    const ep = isIp ? 'reverseiplookup' : 'hostsearch';
+    const r = await fetch(`https://api.hackertarget.com/${ep}/?q=${encodeURIComponent(target)}`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const j = await r.json();
-    const results = j.results || [];
-    return {
-      count: results.length,
-      records: results.slice(0, 10).map(x => {
-        const other = isIp ? (x.domain || x.host || '') : (x.ip_address || x.ip || '');
-        const seen = x.first_seen || x.firstseen || '';
-        return `${other}${seen ? ` (${String(seen).slice(0, 10)})` : ''}`;
-      }).filter(Boolean),
-    };
+    const txt = await r.text();
+    if (/api count exceeded/i.test(txt)) return { quota: true, records: [], count: 0 };
+    if (/^\s*(error|no records)/i.test(txt)) return { records: [], count: 0 };
+    const records = [];
+    for (const line of txt.split(/\r?\n/)) {
+      const parts = line.trim().split(',');
+      if (!parts[0]) continue;
+      records.push(parts[1] && !isIp ? `${parts[0]} (${parts[1]})` : parts[0]);
+      if (records.length >= 20) break;
+    }
+    return { records, count: records.length };
   });
   cacheSet('pdns:' + target, data);
   return data;
@@ -1119,8 +1129,9 @@ function detailHtml(r) {
     ${ct ? `<div class="detail-box"><h4>Certificate transparency (${ct.count} certs)</h4><dl>
       ${ct.certs.map(c => kv(c.cn, `${c.issuer} · ${c.from} → ${c.to}`)).join('') || kv('Note', 'no certificates found')}
     </dl></div>` : ''}
-    ${bgp ? `<div class="detail-box"><h4>BGP</h4><dl>
-      ${kv('Prefixes', bgp.prefixes)}${kv('RIR', bgp.rir)}
+    ${bgp ? `<div class="detail-box"><h4>BGP / ASN (RIPEstat) ${bgp._cached ? '(cached)' : ''}</h4><dl>
+      ${kv('ASN', (bgp.asns || []).map(a => 'AS' + a))}${kv('Covering prefix', bgp.prefix)}
+      ${kv('Announced', (bgp.prefixes || []).concat(bgp.prefixTotal > 10 ? [`… +${bgp.prefixTotal - 10} more`] : []))}
     </dl></div>` : ''}
     ${r.urlParts ? `<div class="detail-box"><h4>URL analysis</h4><dl>
       ${kv('Scheme', r.urlParts.scheme)}${kv('Host', r.urlParts.host)}${kv('Port', r.urlParts.port)}
@@ -1137,7 +1148,7 @@ function detailHtml(r) {
       ${(r.enrich.urlscan.scans || []).map(x => kv(x.time, `<a href="https://urlscan.io/result/${esc(x.id)}/" target="_blank" rel="noopener noreferrer">${esc(x.url.slice(0, 60))}</a>`)).join('') || kv('Note', 'no scans found')}
     </dl></div>` : ''}
     ${r.enrich.pdns ? `<div class="detail-box"><h4>Passive DNS (${r.enrich.pdns.count} records)</h4><dl>
-      ${kv('Recent', r.enrich.pdns.records)}
+      ${r.enrich.pdns.quota ? kv('Note', 'hackertarget daily quota exceeded — try again later') : kv('Recent', r.enrich.pdns.records)}
     </dl></div>` : ''}
     ${r.enrich.dnsbl ? `<div class="detail-box"><h4>DNSBL</h4><dl>
       ${(r.enrich.dnsbl.lists || []).map(l => kv(l.name, l.verdict === 'listed' ? '⚠ LISTED' : l.verdict)).join('') || kv('Note', r.enrich.dnsbl.skipped || '')}
