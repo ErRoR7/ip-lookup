@@ -1,759 +1,360 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>IP Lookup</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css">
-    <style>
-        :root {
-            --bg-color: #1a1a1a;
-            --text-color: #f0f0f0;
-            --accent-color: #4a90e2;
-            --card-bg: #2c2c2c;
-            --input-bg: #333;
-            --error-color: #ff6b6b;
-            --success-color: #4caf50;
-            --warning-color: #ffa500;
-        }
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            line-height: 1.6;
-            color: var(--text-color);
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 20px;
-            background-color: var(--bg-color);
-        }
-        h1 {
-            color: var(--accent-color);
-            text-align: center;
-            font-size: 2.5em;
-            margin-bottom: 30px;
-        }
-        #ip-input {
-            width: 100%;
-            padding: 12px;
-            margin-bottom: 20px;
-            background-color: var(--input-bg);
-            border: 1px solid var(--accent-color);
-            color: var(--text-color);
-            border-radius: 5px;
-            font-size: 16px;
-            transition: border-color 0.3s ease;
-        }
-        #ip-input:focus {
-            outline: none;
-            border-color: var(--success-color);
-        }
-        .button-group {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: space-between;
-            margin-bottom: 20px;
-        }
-        .button-group button {
-            flex: 1 0 auto;
-            margin: 5px;
-            padding: 12px;
-            background-color: var(--accent-color);
-            color: var(--text-color);
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            font-size: 16px;
-            transition: background-color 0.3s ease, transform 0.1s ease;
-        }
-        .button-group button:hover {
-            background-color: #3a7bc8;
-            transform: translateY(-2px);
-        }
-        .button-group button:active {
-            transform: translateY(1px);
-        }
-        .button-group button:disabled {
-            background-color: #666;
-            cursor: not-allowed;
-            transform: none;
-        }
-        .button-group button i {
-            margin-right: 5px;
-        }
-        .ip-results {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-            gap: 20px;
-        }
-        .ip-card {
-            background-color: var(--card-bg);
-            border-radius: 5px;
-            padding: 20px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-            margin-bottom: 20px;
-            transition: transform 0.3s ease;
-        }
-        .ip-card:hover {
-            transform: translateY(-5px);
-        }
-        .info-item {
-            margin-bottom: 10px;
-        }
-        .info-item strong {
-            color: var(--accent-color);
-        }
-        #loading {
-            text-align: center;
-            font-style: italic;
-            color: var(--text-color);
-            margin-bottom: 20px;
-        }
-        .error {
-            color: var(--error-color);
-            text-align: center;
-            margin-bottom: 20px;
-            font-weight: bold;
-        }
-        .success {
-            color: var(--success-color);
-            text-align: center;
-            margin-bottom: 20px;
-            font-weight: bold;
-        }
-        .warning {
-            color: var(--warning-color);
-            text-align: center;
-            margin-bottom: 20px;
-            font-weight: bold;
-        }
-        #map {
-            height: 400px;
-            width: 100%;
-            margin-top: 20px;
-            border-radius: 5px;
-        }
-        .table-view {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 20px;
-        }
-        .table-view th, .table-view td {
-            padding: 12px;
-            border: 1px solid var(--accent-color);
-            text-align: left;
-        }
-        .table-view th {
-            background-color: var(--accent-color);
-            color: var(--text-color);
-        }
-        .table-view tr:nth-child(even) {
-            background-color: var(--card-bg);
-        }
-        @media (max-width: 600px) {
-            body {
-                padding: 10px;
-            }
-            .ip-card {
-                padding: 15px;
-            }
-            .button-group {
-                flex-direction: column;
-            }
-            .button-group button {
-                width: 100%;
-                margin: 5px 0;
-            }
-        }
-        .dropdown {
-            position: relative;
-            display: inline-block;
-        }
-        .dropdown-toggle {
-            background-color: var(--accent-color);
-            color: var(--text-color);
-            border: none;
-            border-radius: 5px;
-            padding: 8px 12px;
-            cursor: pointer;
-            font-size: 16px;
-            transition: background-color 0.3s ease;
-        }
-        .dropdown-toggle:hover {
-            background-color: #3a7bc8;
-        }
-        .dropdown-content {
-            display: none;
-            position: absolute;
-            background-color: var(--card-bg);
-            min-width: 200px;
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-            z-index: 1;
-            border-radius: 5px;
-        }
-        .dropdown-content a {
-            color: var(--text-color);
-            padding: 12px 16px;
-            text-decoration: none;
-            display: block;
-            transition: background-color 0.3s ease;
-        }
-        .dropdown-content a:hover {
-            background-color: #4a90e2;
-        }
-        
-        .footer {
-            margin-top: 40px;
-            padding: 20px;
-            background-color: var(--card-bg);
-            border-radius: 5px;
-            box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
-        }
-        
-        .footer-content {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 20px;
-            max-width: 1200px;
-            margin: 0 auto;
-        }
-        
-        .footer-section {
-            display: flex;
-            flex-direction: column;
-        }
-        
-        .footer-section h3 {
-            color: var(--accent-color);
-            margin-bottom: 15px;
-            font-size: 1.2em;
-        }
-        
-        .footer-section h3 i {
-            margin-right: 8px;
-        }
-        
-        .footer-section a {
-            color: var(--text-color);
-            text-decoration: none;
-            padding: 5px 0;
-            transition: color 0.3s ease;
-        }
-        
-        .footer-section a:hover {
-            color: var(--accent-color);
-        }
-        
-        @media (max-width: 600px) {
-            .footer-content {
-                grid-template-columns: 1fr;
-            }
-            
-            .footer-section {
-                text-align: center;
-            }
-        }
-        .hidden-corner {
-            position: fixed;
-            bottom: 5px;
-            right: 5px;
-            color: rgba(128, 128, 128, 0.2);
-            font-size: 25px;
-            text-decoration: none;
-            cursor: default;
-            z-index: 9999;
-        }
-
-        .hidden-corner:hover {
-            color: rgba(128, 128, 128, 0.5);
-        }
-
-        .modal {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.7);
-            z-index: 10000;
-        }
-
-        .modal-content {
-            position: relative;
-            background-color: var(--card-bg);
-            margin: 5% auto;
-            padding: 20px;
-            width: 80%;
-            max-width: 800px;
-            max-height: 80vh;
-            overflow-y: auto;
-            border-radius: 5px;
-            color: var(--text-color);
-        }
-
-        .close {
-            position: absolute;
-            right: 10px;
-            top: 5px;
-            color: var(--text-color);
-            font-size: 28px;
-            font-weight: bold;
-            cursor: pointer;
-        }
-
-        .close:hover {
-            color: var(--accent-color);
-        }
-
-        .modal-content h2 {
-            margin-top: 20px;
-            color: var(--accent-color);
-        }
-
-        .modal-content a {
-            color: var(--accent-color);
-            text-decoration: none;
-        }
-
-        .modal-content a:hover {
-            color: var(--text-color);
-            text-decoration: underline;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="Bulk IP and hostname lookup with geolocation, ASN, map view, CSV/JSON export, and threat-intel pivots.">
+<title>IP Lookup</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%8D%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#0d1220; --bg-soft:#131a2e; --card:#182036; --border:#2b3a5e;
+  --text:#e9edf6; --muted:#93a0bd; --accent:#5b9dff; --accent-hover:#3f80e3;
+  --accent-ink:#0a1428; --success:#3ddc84; --warning:#ffb020; --error:#ff7070;
+  --radius:14px; --shadow:0 10px 30px rgba(0,0,0,.35);
+  color-scheme:dark;
+}
+[data-theme="light"]{
+  --bg:#eef1f7; --bg-soft:#ffffff; --card:#ffffff; --border:#d9e1f0;
+  --text:#141f38; --muted:#5c6b8c; --accent:#2456d6; --accent-hover:#1c45ad;
+  --accent-ink:#ffffff; --shadow:0 10px 26px rgba(20,40,90,.12);
+  color-scheme:light;
+}
+html{scroll-behavior:smooth}
+body{
+  margin:0; padding:0 20px 40px; background:var(--bg); color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,Cantarell,sans-serif;
+  line-height:1.55; transition:background .25s ease,color .25s ease;
+}
+.wrap{max-width:1200px;margin:0 auto}
+header.top{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:26px 0 6px;flex-wrap:wrap;
+}
+.brand{display:flex;align-items:center;gap:12px}
+.brand h1{font-size:1.7rem;margin:0;letter-spacing:.2px}
+.brand .logo{
+  width:42px;height:42px;border-radius:12px;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--accent),#7b5cff);font-size:22px;
+  box-shadow:var(--shadow);
+}
+.top-actions{display:flex;gap:8px;align-items:center}
+.icon-btn{
+  border:1px solid var(--border);background:var(--bg-soft);color:var(--text);
+  border-radius:10px;padding:9px 12px;cursor:pointer;font-size:.9rem;
+  display:inline-flex;align-items:center;gap:7px;transition:border-color .2s,transform .1s;
+}
+.icon-btn:hover{border-color:var(--accent)}
+.icon-btn:active{transform:scale(.97)}
+.search-card{
+  background:var(--bg-soft);border:1px solid var(--border);border-radius:var(--radius);
+  padding:20px;margin:18px 0;box-shadow:var(--shadow);
+}
+.search-row{display:flex;gap:10px;flex-wrap:wrap}
+#ip-input{
+  flex:1 1 320px;padding:13px 15px;font-size:1rem;color:var(--text);
+  background:var(--card);border:1px solid var(--border);border-radius:10px;
+  transition:border-color .2s,box-shadow .2s;
+}
+#ip-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+#ip-input::placeholder{color:var(--muted)}
+.btn{
+  border:none;border-radius:10px;padding:13px 18px;font-size:.95rem;font-weight:600;
+  cursor:pointer;display:inline-flex;align-items:center;gap:8px;
+  transition:transform .1s,background .2s,opacity .2s;
+}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:var(--accent);color:var(--accent-ink)}
+.btn-primary:hover{background:var(--accent-hover)}
+.btn-ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
+.btn-ghost:hover{border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.toolbar .spacer{flex:1}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.seg button{
+  background:transparent;border:none;color:var(--muted);padding:9px 14px;cursor:pointer;
+  font-size:.88rem;display:inline-flex;gap:6px;align-items:center;
+}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.hint{color:var(--muted);font-size:.85rem;margin:10px 2px 0}
+.hint kbd{
+  background:var(--card);border:1px solid var(--border);border-bottom-width:2px;
+  border-radius:6px;padding:1px 7px;font-family:inherit;font-size:.8rem;
+}
+#status{display:flex;flex-direction:column;gap:8px;margin:6px 0}
+.msg{
+  border-radius:10px;padding:11px 15px;font-size:.92rem;border:1px solid var(--border);
+  background:var(--bg-soft);display:flex;gap:10px;align-items:flex-start;
+}
+.msg.error{border-color:color-mix(in srgb,var(--error) 55%,transparent);color:var(--error)}
+.msg.success{border-color:color-mix(in srgb,var(--success) 45%,transparent);color:var(--success)}
+.msg.warning{border-color:color-mix(in srgb,var(--warning) 55%,transparent);color:var(--warning)}
+.msg.info{color:var(--muted)}
+.results{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px;margin-top:6px;
+}
+.card{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+  padding:18px;box-shadow:var(--shadow);position:relative;
+  animation:rise .3s ease;
+}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.card-head{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.card-head .ip{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;font-size:1.05rem;word-break:break-all}
+.badge{
+  font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.5px;
+  padding:3px 9px;border-radius:999px;border:1px solid var(--border);color:var(--muted);
+  white-space:nowrap;
+}
+.badge.src{border-color:color-mix(in srgb,var(--accent) 60%,transparent);color:var(--accent)}
+.badge.private{border-color:color-mix(in srgb,var(--warning) 60%,transparent);color:var(--warning)}
+.badge.cached{border-color:color-mix(in srgb,var(--success) 55%,transparent);color:var(--success)}
+.copy-btn{
+  margin-left:auto;background:transparent;border:1px solid var(--border);color:var(--muted);
+  border-radius:8px;padding:6px 10px;cursor:pointer;font-size:.78rem;display:inline-flex;gap:5px;align-items:center;
+}
+.copy-btn:hover{color:var(--text);border-color:var(--accent)}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:4px 10px;font-size:.9rem}
+.kv dt{color:var(--muted);font-weight:600}
+.kv dd{margin:0;word-break:break-word}
+.kv dd.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem}
+details.links{margin-top:12px;border-top:1px dashed var(--border);padding-top:10px}
+details.links summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:.88rem;list-style:none;display:flex;align-items:center;gap:6px}
+details.links summary::-webkit-details-marker{display:none}
+details.links summary::before{content:"▸";transition:transform .2s}
+details.links[open] summary::before{transform:rotate(90deg)}
+.link-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.link-grid a{
+  color:var(--text);text-decoration:none;font-size:.85rem;padding:8px 10px;border:1px solid var(--border);
+  border-radius:8px;display:flex;align-items:center;gap:8px;transition:border-color .2s,background .2s;
+}
+.link-grid a:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.link-grid svg{width:15px;height:15px;flex:none;opacity:.75}
+.skel{position:relative;overflow:hidden;background:color-mix(in srgb,var(--muted) 14%,transparent);border-radius:8px;min-height:14px}
+.skel::after{
+  content:"";position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--text) 12%,transparent),transparent);
+  animation:shimmer 1.3s infinite;
+}
+@keyframes shimmer{to{transform:translateX(100%)}}
+.card.skeleton .kv{grid-template-columns:1fr;gap:10px}
+.table-wrap{overflow-x:auto;margin-top:6px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg-soft)}
+table.data{width:100%;border-collapse:collapse;font-size:.88rem;min-width:760px}
+table.data th,table.data td{padding:11px 13px;text-align:left;border-bottom:1px solid var(--border)}
+table.data thead th{
+  background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--text);
+  position:sticky;top:0;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;
+}
+table.data tbody tr:hover{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+table.data td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.82rem}
+#map{
+  height:440px;width:100%;margin-top:6px;border-radius:var(--radius);
+  border:1px solid var(--border);z-index:0;
+}
+[data-theme="light"] .leaflet-tile-pane{filter:saturate(.85)}
+.history{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chip{
+  background:var(--card);border:1px solid var(--border);color:var(--muted);border-radius:999px;
+  padding:5px 13px;font-size:.8rem;cursor:pointer;font-family:ui-monospace,Menlo,Consolas,monospace;
+  transition:border-color .2s,color .2s;
+}
+.chip:hover{color:var(--text);border-color:var(--accent)}
+dialog{
+  border:1px solid var(--border);background:var(--card);color:var(--text);
+  border-radius:var(--radius);padding:0;max-width:820px;width:92vw;max-height:86vh;
+  box-shadow:var(--shadow);
+}
+dialog::backdrop{background:rgba(0,0,0,.65);backdrop-filter:blur(3px)}
+.dialog-body{padding:24px;overflow-y:auto;max-height:86vh}
+.dialog-body h2{color:var(--accent);margin-top:26px;font-size:1.15rem}
+.dialog-body h2:first-child{margin-top:0}
+.dialog-body a{color:var(--accent)}
+.dialog-close{
+  position:sticky;top:0;float:right;background:var(--bg-soft);border:1px solid var(--border);
+  color:var(--text);border-radius:10px;width:36px;height:36px;font-size:1.1rem;cursor:pointer;
+}
+.code-row{display:flex;gap:10px;align-items:center;margin:12px 0;flex-wrap:wrap}
+.code-row code{
+  flex:1;min-width:220px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);
+  border-radius:8px;font-size:.85rem;overflow-x:auto;white-space:nowrap;
+}
+.hidden-corner{
+  position:fixed;bottom:6px;right:10px;color:color-mix(in srgb,var(--muted) 35%,transparent);
+  font-size:22px;text-decoration:none;cursor:pointer;z-index:50;line-height:1;background:none;border:none;
+}
+.hidden-corner:hover{color:var(--muted)}
+footer.site{margin-top:44px}
+.footer-grid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px;
+  background:var(--bg-soft);border:1px solid var(--border);border-radius:var(--radius);padding:24px;
+}
+.footer-grid h3{margin:0 0 10px;font-size:.95rem;color:var(--accent)}
+.footer-grid a{display:block;color:var(--muted);text-decoration:none;padding:3px 0;font-size:.87rem}
+.footer-grid a:hover{color:var(--text)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:640px){
+  body{padding:0 12px 30px}
+  .brand h1{font-size:1.35rem}
+  .search-row .btn{flex:1 1 auto;justify-content:center}
+  .kv{grid-template-columns:110px 1fr}
+  #map{height:320px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important}
+  html{scroll-behavior:auto}
+}
+</style>
 </head>
 <body>
-    <h1><i class="fas fa-search-location"></i> IP Lookup</h1>
-    <input type="text" id="ip-input" placeholder="Enter IP address">
-    <div class="button-group">
-        <button id="lookup-btn"><i class="fas fa-search"></i> Lookup</button>
-        <button id="download-csv" disabled><i class="fas fa-download"></i> Download CSV</button>
-        <button id="clear-btn"><i class="fas fa-trash"></i> Clear</button>
-        <button class="view-btn" id="table-view-btn"><i class="fas fa-table"></i> Table View</button>
-        <button class="view-btn" id="map-view-btn"><i class="fas fa-map"></i> Map View</button>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">🔍</div>
+      <h1>IP Lookup</h1>
     </div>
-    <div id="error" class="error"></div>
-    <div id="success" class="success"></div>
-    <div id="warning" class="warning"></div>
-    <div id="loading" style="display: none;"><i class="fas fa-spinner fa-spin"></i> Loading IP information...</div>
-    <div id="ip-info" class="ip-results"></div>
-    <div id="map" style="display: none;"></div>
+    <div class="top-actions">
+      <button class="icon-btn" id="theme-btn" title="Toggle light / dark theme" aria-label="Toggle theme">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <span id="theme-label">Light</span>
+      </button>
+      <button class="icon-btn" id="history-btn" title="Recent lookups">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5M12 7v5l3 3"/></svg>
+        History
+      </button>
+    </div>
+  </header>
 
-    <footer class="footer">
-        <div class="footer-content">
-            <div class="footer-section">
-                <h3><i class="fas fa-shield-alt"></i> Security Tools</h3>
-                <a href="https://www.virustotal.com" target="_blank">VirusTotal</a>
-                <a href="https://www.abuseipdb.com" target="_blank">AbuseIPDB</a>
-                <a href="https://www.shodan.io" target="_blank">Shodan</a>
-                <a href="https://censys.io" target="_blank">Censys</a>
-                <a href="https://www.greynoise.io" target="_blank">GreyNoise</a>
-                <a href="https://feodotracker.abuse.ch" target="_blank">FeodoTracker</a>
-                <a href="https://crt.sh" target="_blank">crt.sh</a>
-                <a href="https://gchq.github.io/CyberChef/" target="_blank">CyberChef</a>
-                <a href="https://www.maltiverse.com" target="_blank">Maltiverse</a>
-                <a href="https://tria.ge" target="_blank">Triage</a>
-                <a href="https://bazaar.abuse.ch" target="_blank">MalwareBazaar</a>
-                <a href="https://www.phishtank.com" target="_blank">PhishTank</a>
+  <main>
+    <section class="search-card" aria-label="Lookup">
+      <div class="search-row">
+        <label class="sr-only" for="ip-input">IP addresses or hostnames</label>
+        <input type="text" id="ip-input" placeholder="Enter IPs or hostnames — comma or space separated" autocomplete="off" spellcheck="false">
+        <button class="btn btn-primary" id="lookup-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          Lookup
+        </button>
+        <button class="btn btn-ghost" id="clear-btn">Clear</button>
+      </div>
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="View">
+          <button id="view-cards" aria-pressed="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            Cards</button>
+          <button id="view-table" aria-pressed="false">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h18v14H3zM3 10h18M9 10v9"/></svg>
+            Table</button>
+          <button id="view-map" aria-pressed="false">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2ZM9 4v14M15 6v14"/></svg>
+            Map</button>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn btn-ghost" id="dl-csv" disabled>CSV</button>
+        <button class="btn btn-ghost" id="dl-json" disabled>JSON</button>
+      </div>
+      <p class="hint">Accepts IPv4, IPv6, and hostnames (resolved via DNS-over-HTTPS). Separate multiple with commas or spaces. Press <kbd>/</kbd> to focus, <kbd>Enter</kbd> to look up.</p>
+      <div class="history" id="history" hidden></div>
+    </section>
+
+    <div id="status" aria-live="polite"></div>
+    <section class="results" id="results" aria-label="Results"></section>
+    <div class="table-wrap" id="table-wrap" hidden>
+      <table class="data" id="data-table">
+        <thead><tr>
+          <th>IP</th><th>Hostname</th><th>Location</th><th>ISP / Org</th>
+          <th>ASN</th><th>Timezone</th><th>Source</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div id="map" hidden></div>
+  </main>
+
+  <footer class="site" id="site-footer">
+        <div class="footer-grid">
+            <div class="footer-group">
+                <h3>Security Tools</h3>
+                <a href="https://www.virustotal.com" target="_blank" rel="noopener noreferrer">VirusTotal</a>
+                <a href="https://www.abuseipdb.com" target="_blank" rel="noopener noreferrer">AbuseIPDB</a>
+                <a href="https://www.shodan.io" target="_blank" rel="noopener noreferrer">Shodan</a>
+                <a href="https://censys.io" target="_blank" rel="noopener noreferrer">Censys</a>
+                <a href="https://www.greynoise.io" target="_blank" rel="noopener noreferrer">GreyNoise</a>
+                <a href="https://feodotracker.abuse.ch" target="_blank" rel="noopener noreferrer">FeodoTracker</a>
+                <a href="https://crt.sh" target="_blank" rel="noopener noreferrer">crt.sh</a>
+                <a href="https://gchq.github.io/CyberChef/" target="_blank" rel="noopener noreferrer">CyberChef</a>
+                <a href="https://www.maltiverse.com" target="_blank" rel="noopener noreferrer">Maltiverse</a>
+                <a href="https://tria.ge" target="_blank" rel="noopener noreferrer">Triage</a>
+                <a href="https://bazaar.abuse.ch" target="_blank" rel="noopener noreferrer">MalwareBazaar</a>
+                <a href="https://www.phishtank.com" target="_blank" rel="noopener noreferrer">PhishTank</a>
             </div>
-            <div class="footer-section">
-                <h3><i class="fas fa-search"></i> Threat Intelligence</h3>
-                <a href="https://otx.alienvault.com" target="_blank">AlienVault OTX</a>
-                <a href="https://threatfox.abuse.ch" target="_blank">ThreatFox</a>
-                <a href="https://viz.greynoise.io" target="_blank">GreyNoise Viz</a>
-                <a href="https://talosintelligence.com/" target="_blank">Talos</a>
-                <a href="https://www.threatminer.org" target="_blank">ThreatMner</a>
-                <a href="https://urlhaus.abuse.ch/" target="_blank">URLhaus</a>
+            <div class="footer-group">
+                <h3>Threat Intelligence</h3>
+                <a href="https://otx.alienvault.com" target="_blank" rel="noopener noreferrer">AlienVault OTX</a>
+                <a href="https://threatfox.abuse.ch" target="_blank" rel="noopener noreferrer">ThreatFox</a>
+                <a href="https://viz.greynoise.io" target="_blank" rel="noopener noreferrer">GreyNoise Viz</a>
+                <a href="https://talosintelligence.com/" target="_blank" rel="noopener noreferrer">Talos</a>
+                <a href="https://www.threatminer.org" target="_blank" rel="noopener noreferrer">ThreatMner</a>
+                <a href="https://urlhaus.abuse.ch/" target="_blank" rel="noopener noreferrer">URLhaus</a>
             </div>
-            <div class="footer-section">
-                <h3><i class="fas fa-network-wired"></i> Network Tools</h3>
-                <a href="https://mxtoolbox.com" target="_blank">MXToolbox</a>
-                <a href="https://www.iplocation.net" target="_blank">IP Location</a>
-                <a href="https://bgp.he.net" target="_blank">Hurricane Electric BGP</a>
-                <a href="https://www.dnswatch.info" target="_blank">DNS Watch</a>
-                <a href="https://threatbook.io" target="_blank">ThreatBook</a>
-                <a href="https://dnsdumpster.com" target="_blank">DNSDumpster</a>
-                <a href="https://www.whoxy.com" target="_blank">WHOXY</a>
-                <a href="https://www.dnscheck.tools" target="_blank">dnscheck.tools</a>
-                <a href="https://www.addr.tools" target="_blank">addr.tools</a>
-                <a href="https://www.robtex.com" target="_blank">Robtex</a>
-                <a href="https://viewdns.info" target="_blank">ViewDNS.info</a>
-                <a href="https://www.dnslytics.com" target="_blank">DNSlytics</a>
-                <a href="https://bgpview.io" target="_blank">BGPView</a>
-                <a href="https://www.ipvoid.com" target="_blank">IPVoid</a>
+            <div class="footer-group">
+                <h3>Network Tools</h3>
+                <a href="https://mxtoolbox.com" target="_blank" rel="noopener noreferrer">MXToolbox</a>
+                <a href="https://www.iplocation.net" target="_blank" rel="noopener noreferrer">IP Location</a>
+                <a href="https://bgp.he.net" target="_blank" rel="noopener noreferrer">Hurricane Electric BGP</a>
+                <a href="https://www.dnswatch.info" target="_blank" rel="noopener noreferrer">DNS Watch</a>
+                <a href="https://threatbook.io" target="_blank" rel="noopener noreferrer">ThreatBook</a>
+                <a href="https://dnsdumpster.com" target="_blank" rel="noopener noreferrer">DNSDumpster</a>
+                <a href="https://www.whoxy.com" target="_blank" rel="noopener noreferrer">WHOXY</a>
+                <a href="https://www.dnscheck.tools" target="_blank" rel="noopener noreferrer">dnscheck.tools</a>
+                <a href="https://www.addr.tools" target="_blank" rel="noopener noreferrer">addr.tools</a>
+                <a href="https://www.robtex.com" target="_blank" rel="noopener noreferrer">Robtex</a>
+                <a href="https://viewdns.info" target="_blank" rel="noopener noreferrer">ViewDNS.info</a>
+                <a href="https://www.dnslytics.com" target="_blank" rel="noopener noreferrer">DNSlytics</a>
+                <a href="https://bgpview.io" target="_blank" rel="noopener noreferrer">BGPView</a>
+                <a href="https://www.ipvoid.com" target="_blank" rel="noopener noreferrer">IPVoid</a>
             </div>
-            <div class="footer-section">
-                <h3><i class="fas fa-bug"></i> Malware Analysis</h3>
-                <a href="https://www.hybrid-analysis.com" target="_blank">Hybrid Analysis</a>
-                <a href="https://www.joesandbox.com" target="_blank">Joe Sandbox</a>
-                <a href="https://analyze.intezer.com" target="_blank">Intezer Analyze</a>
-                <a href="https://www.virustotal.com/gui/home/upload" target="_blank">VirusTotal Scanner</a>
-                <a href="https://any.run" target="_blank">ANY.RUN</a>
-                <a href="https://www.unpac.me" target="_blank">UnpacMe</a>
+            <div class="footer-group">
+                <h3>Malware Analysis</h3>
+                <a href="https://www.hybrid-analysis.com" target="_blank" rel="noopener noreferrer">Hybrid Analysis</a>
+                <a href="https://www.joesandbox.com" target="_blank" rel="noopener noreferrer">Joe Sandbox</a>
+                <a href="https://analyze.intezer.com" target="_blank" rel="noopener noreferrer">Intezer Analyze</a>
+                <a href="https://www.virustotal.com/gui/home/upload" target="_blank" rel="noopener noreferrer">VirusTotal Scanner</a>
+                <a href="https://any.run" target="_blank" rel="noopener noreferrer">ANY.RUN</a>
+                <a href="https://www.unpac.me" target="_blank" rel="noopener noreferrer">UnpacMe</a>
             </div>
         </div>
     </footer>
+</div>
 
-    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
-
-    <script>
-        const ipInput = document.getElementById('ip-input');
-        const lookupBtn = document.getElementById('lookup-btn');
-        const downloadBtn = document.getElementById('download-csv');
-        const clearBtn = document.getElementById('clear-btn');
-        const ipInfo = document.getElementById('ip-info');
-        const loading = document.getElementById('loading');
-        const error = document.getElementById('error');
-        const success = document.getElementById('success');
-        const warning = document.getElementById('warning');
-        const tableViewBtn = document.getElementById('table-view-btn');
-        const mapViewBtn = document.getElementById('map-view-btn');
-        const mapDiv = document.getElementById('map');
-        const cache = new Map();
-        let map;
-        let markers = [];
-        let currentView = 'grid';
-
-        function isValidIP(ip) {
-            const ipv4Pattern = /^(\d{1,3}\.){3}\d{1,3}$/;
-            const ipv6Pattern = /^([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$/;
-            return ipv4Pattern.test(ip) || ipv6Pattern.test(ip);
-        }
-
-        function isPrivateIP(ip) {
-            return /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(ip);
-        }
-
-        async function getIPInfo(ip) {
-            if (cache.has(ip)) {
-                return cache.get(ip);
-            }
-
-            try {
-                const response = await fetch(`https://ipapi.co/${ip}/json/`);
-                const data = await response.json();
-                if (data.error) {
-                    throw new Error(data.reason);
-                }
-                cache.set(ip, data);
-                return data;
-            } catch (error) {
-                console.error('Error fetching IP info:', error);
-                return null;
-            }
-        }
-
-        function displayIPInfo(data, ip) {
-            if (!data) {
-                return `<div class="ip-card">
-                    <div class="info-item"><strong>IP Address:</strong> ${ip}</div>
-                    <div class="info-item"><i class="fas fa-exclamation-triangle"></i> Error loading IP information.</div>
-                </div>`;
-            }
-
-            return `
-                <div class="ip-card">
-                    <div class="info-item"><strong>IP Address:</strong> ${data.ip}</div>
-                    <div class="info-item"><strong>Location:</strong> ${data.city}, ${data.region}, ${data.country_name}</div>
-                    <div class="info-item"><strong>Coordinates:</strong> ${data.latitude}, ${data.longitude}</div>
-                    <div class="info-item"><strong>ISP:</strong> ${data.org}</div>
-                    <div class="info-item"><strong>ASN:</strong> ${data.asn}</div>
-                    <div class="info-item"><strong>Timezone:</strong> ${data.timezone}</div>
-                    <div class="info-item"><strong>Currency:</strong> ${data.currency_name} (${data.currency})</div>
-                    <div class="info-item"><strong>Country Code:</strong> ${data.country_code}</div>
-                    <div class="info-item"><strong>Country Calling Code:</strong> +${data.country_calling_code}</div>
-                    <div class="info-item"><strong>Languages:</strong> ${data.languages}</div>
-                    <div class="info-item">
-                        <strong>Links:</strong>
-                        <div class="dropdown">
-                            <button class="dropdown-toggle" onclick="toggleLinks(event)">Show Links <i class="fas fa-chevron-down"></i></button>
-                            <div class="dropdown-content" style="display: none;">
-                                <a href="https://www.virustotal.com/gui/ip-address/${ip}" target="_blank" class="external-link"><i class="fas fa-shield-alt"></i> VirusTotal</a>
-                                <a href="https://exchange.xforce.ibmcloud.com/ip/${ip}" target="_blank" class="external-link"><i class="fas fa-ban"></i> IBM X-Force</a>
-                                <a href="https://app.crowdsec.net/cti/${ip}" target="_blank" class="external-link"><i class="fas fa-user-secret"></i> CrowdSec</a>
-                                <a href="https://www.shodan.io/host/${ip}" target="_blank" class="external-link"><i class="fas fa-search"></i> Shodan</a>
-                                <a href="https://search.censys.io/hosts/${ip}" target="_blank" class="external-link"><i class="fas fa-search"></i> Censys</a>
-                                <a href="https://info.addr.tools/${ip}" target="_blank" class="external-link"><i class="fas fa-info-circle"></i> Info Addr Tools</a>
-                                <a href="https://otx.alienvault.com/indicator/${ip}" target="_blank" class="external-link"><i class="fas fa-user-secret"></i> AlienVault</a>
-                                <a href="https://pulsedive.com/indicator/${ip}" target="_blank" class="external-link"><i class="fas fa-user-secret"></i> Pulsedive</a>
-                                <a href="https://urlscan.io/ip/${ip}" target="_blank" class="external-link"><i class="fas fa-search"></i> URLScan</a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            `;
-        }
-
-        function displayTableView(ips) {
-            let tableHTML = `
-                <table class="table-view">
-                    <tr>
-                        <th>IP Address</th>
-                        <th>Location</th>
-                        <th>ISP</th>
-                        <th>ASN</th>
-                        <th>Timezone</th>
-                    </tr>
-            `;
-
-            ips.forEach(ip => {
-                const data = cache.get(ip);
-                if (data) {
-                    tableHTML += `
-                        <tr>
-                            <td>${data.ip}</td>
-                            <td>${data.city}, ${data.region}, ${data.country_name}</td>
-                            <td>${data.org}</td>
-                            <td>${data.asn}</td>
-                            <td>${data.timezone}</td>
-                        </tr>
-                    `;
-                } else if (isPrivateIP(ip)) {
-                    tableHTML += `
-                        <tr>
-                            <td>${ip}</td>
-                            <td colspan="4">Private IP Address</td>
-                        </tr>
-                    `;
-                }
-            });
-
-            tableHTML += '</table>';
-            return tableHTML;
-        }
-
-        function initMap() {
-            map = L.map('map').setView([0, 0], 2);
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            }).addTo(map);
-        }
-
-        function addMarker(lat, lon, popupContent) {
-            const marker = L.marker([lat, lon]).addTo(map);
-            marker.bindPopup(popupContent);
-            markers.push(marker);
-        }
-
-        function clearMarkers() {
-            markers.forEach(marker => map.removeLayer(marker));
-            markers = [];
-        }
-
-        async function lookupIPs() {
-            const ips = ipInput.value.split(/[\s,]+/).filter(ip => ip.trim() !== '');
+<button class="hidden-corner" id="tools-trigger" title="Tools" aria-label="Open tools">•</button>
+<dialog id="tools-dialog" aria-label="Windows tools">
+  <div class="dialog-body">
+    <button class="dialog-close" id="tools-close" aria-label="Close">✕</button>
+    <div id="tools-content">
             
-            if (ips.length === 0) {
-                error.textContent = 'Please enter at least one IP address.';
-                return;
-            }
-
-            error.textContent = '';
-            success.textContent = '';
-            warning.textContent = '';
-            loading.style.display = 'block';
-            ipInfo.innerHTML = '';
-            lookupBtn.disabled = true;
-            downloadBtn.disabled = true;
-            clearBtn.disabled = true;
-            clearMarkers();
-
-            const invalidIPs = ips.filter(ip => !isValidIP(ip));
-            if (invalidIPs.length > 0) {
-                error.textContent = `Invalid IP address: ${invalidIPs.join(', ')}`;
-                loading.style.display = 'none';
-                lookupBtn.disabled = false;
-                clearBtn.disabled = false;
-                return;
-            }
-
-            let privateIPCount = 0;
-            for (const ip of ips) {
-                if (isPrivateIP(ip)) {
-                    ipInfo.innerHTML += `<div class="ip-card">
-                        <div class="info-item"><strong>IP Address:</strong> ${ip}</div>
-                        <div class="info-item"><i class="fas fa-lock"></i> This is a private IP address.</div>
-                    </div>`;
-                    privateIPCount++;
-                } else {
-                    const data = await getIPInfo(ip);
-                    ipInfo.innerHTML += displayIPInfo(data, ip);
-                    if (data && data.latitude && data.longitude) {
-                        addMarker(data.latitude, data.longitude, `<strong>${data.ip}</strong><br>${data.city}, ${data.country_name}`);
-                    }
-                }
-            }
-
-            if (privateIPCount > 0) {
-                warning.textContent = `${privateIPCount} private IP address detected. These are not shown on the map.`;
-            }
-
-            if (markers.length > 0) {
-                map.fitBounds(L.featureGroup(markers).getBounds());
-            }
-
-            loading.style.display = 'none';
-            lookupBtn.disabled = false;
-            downloadBtn.disabled = false;
-            clearBtn.disabled = false;
-            success.textContent = `Successfully looked up ${ips.length} IP address.`;
-
-            updateView();
-        }
-
-        function updateView() {
-            const ips = ipInput.value.split(/[\s,]+/).filter(ip => ip.trim() !== '');
-            
-            if (currentView === 'table') {
-                ipInfo.style.display = 'block';
-                ipInfo.classList.remove('ip-results');
-                ipInfo.innerHTML = displayTableView(ips);
-                mapDiv.style.display = 'none';
-            } else if (currentView === 'map') {
-                ipInfo.style.display = 'none';
-                mapDiv.style.display = 'block';
-                map.invalidateSize();
-            }
-        }
-
-        function downloadCSV() {
-            const ips = ipInput.value.split(/[\s,]+/).filter(ip => ip.trim() !== '');
-            let csvContent = "data:text/csv;charset=utf-8,";
-            csvContent += "IP Address,Location,Latitude,Longitude,ISP,ASN,Timezone,Currency,Country Code,Country Calling Code,Languages,Links\n"; // Added "Links" header
-
-            ips.forEach(ip => {
-                const data = cache.get(ip);
-                if (data) {
-                    const links = [
-                        `https://www.virustotal.com/gui/ip-address/${ip}`,
-                        `https://exchange.xforce.ibmcloud.com/ip/${ip}`,
-                        `https://app.crowdsec.net/cti/${ip}`,
-                        `https://www.shodan.io/host/${ip}`,
-                        `https://search.censys.io/hosts/${ip}`,
-                        `https://info.addr.tools/${ip}`,
-                        `https://otx.alienvault.com/indicator/${ip}`,
-                        `https://pulsedive.com/indicator/${ip}`, // Added Pulsedive link
-                        `https://urlscan.io/ip/${ip}` // Added URLScan link
-                    ].join('; '); // Join links with a semicolon for CSV format
-
-                    csvContent += `${data.ip},"${data.city}, ${data.region}, ${data.country_name}",${data.latitude},${data.longitude},"${data.org}",${data.asn},${data.timezone},"${data.currency_name} (${data.currency})",${data.country_code},+${data.country_calling_code},"${data.languages}","${links}"\n`;
-                } else if (isPrivateIP(ip)) {
-                    csvContent += `${ip},Private IP Address,,,,,,,,,,\n`;
-                }
-            });
-
-            const encodedUri = encodeURI(csvContent);
-            const link = document.createElement("a");
-            link.setAttribute("href", encodedUri);
-            const timestamp = new Date().toLocaleString().replace(/:/g, '-').replace(/ /g, '_');
-            link.setAttribute("download", `ip_lookup_results_${timestamp}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            success.textContent = 'CSV file downloaded successfully.';
-        }
-
-        function clearAll() {
-            ipInput.value = '';
-            ipInfo.innerHTML = '';
-            error.textContent = '';
-            success.textContent = '';
-            warning.textContent = '';
-            downloadBtn.disabled = true;
-            clearMarkers();
-            map.setView([0, 0], 2);
-        }
-
-        lookupBtn.addEventListener('click', lookupIPs);
-        downloadBtn.addEventListener('click', downloadCSV);
-        clearBtn.addEventListener('click', clearAll);
-        ipInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') {
-                lookupIPs();
-            }
-        });
-
-        tableViewBtn.addEventListener('click', () => {
-            currentView = 'table';
-            updateView();
-        });
-
-        mapViewBtn.addEventListener('click', () => {
-            currentView = 'map';
-            updateView();
-        });
-
-        // Auto lookup user's IP on load
-        window.addEventListener('load', async () => {
-            initMap();
-            try {
-                const response = await fetch('https://api.ipify.org?format=json');
-                const data = await response.json();
-                ipInput.value = data.ip;
-                lookupIPs();
-            } catch (error) {
-                console.error('Error fetching user IP:', error);
-                error.textContent = 'Failed to automatically detect your IP address.';
-            }
-        });
-
-        function toggleLinks(event) {
-            const linksDiv = event.target.nextElementSibling;
-            if (linksDiv.style.display === "none" || linksDiv.style.display === "") {
-                linksDiv.style.display = "block";
-                event.target.innerHTML = "Hide Links <i class='fas fa-chevron-up'></i>";
-            } else {
-                linksDiv.style.display = "none";
-                event.target.innerHTML = "Show Links <i class='fas fa-chevron-down'></i>";
-            }
-        }
-
-        function openModal() {
-            document.getElementById("toolsModal").style.display = "block";
-        }
-
-        function closeModal() {
-            document.getElementById("toolsModal").style.display = "none";
-        }
-
-        window.onclick = function(event) {
-            if (event.target == document.getElementById("toolsModal")) {
-                closeModal();
-            }
-        }
-
-        function copyCode(code) {
-            const input = document.createElement('input');
-            input.value = code;
-            document.body.appendChild(input);
-            input.select();
-            document.execCommand('copy');
-            document.body.removeChild(input);
-        }
-    </script>
-    <a href="#" class="hidden-corner" onclick="openModal(); return false;">•</a>
-
-    <div id="toolsModal" class="modal">
-        <div class="modal-content">
-            <span class="close" onclick="closeModal()">&times;</span>
             <h2>1. Activate Windows</h2>
             <p>If Windows is not activated, open PowerShell as Administrator and run this command:</p>
             <div style="display: flex; align-items: center; gap: 10px; margin: 10px 0;">
                 <code style="padding: 8px; background: #333; border-radius: 4px; flex-grow: 1;">irm https://get.activated.win | iex</code>
-                <button onclick="copyCode('irm https://get.activated.win | iex')" 
+                <button data-copycode="&#x27;irm https://get.activated.win | iex&#x27;" 
                         style="padding: 8px 12px; 
                                background: var(--accent-color); 
                                border: none; 
                                border-radius: 4px; 
                                color: var(--text-color); 
                                cursor: pointer;">
-                    <i class="fas fa-copy"></i> Copy
+                    Copy
                 </button>
             </div>
 
             <h2>2. Debloat Windows</h2>
             <p><strong>Option 1 - For Existing Windows Installations:</strong><br>
             Win-Debloat-Tools: A set of scripts and tools to debloat and optimize Windows by removing unnecessary services, apps, and features.<br>
-            <a href="https://github.com/LeDragoX/Win-Debloat-Tools" target="_blank">Download Win-Debloat-Tools</a></p>
+            <a href="https://github.com/LeDragoX/Win-Debloat-Tools" target="_blank" rel="noopener noreferrer">Download Win-Debloat-Tools</a></p>
             
             <p><strong>Option 2 - For Fresh Windows Installations:</strong><br>
             UnattendedWinstall: Create custom Windows installation media that comes pre-debloated, eliminating the need for post-installation debloating tools.<br>
@@ -767,7 +368,7 @@
                 <li>Enables Ultimate Performance power plan</li>
             </ul>
             <p><em>Note: Using UnattendedWinstall to create your Windows installation media means you won't need to use debloating tools after installation, as the system comes optimized from the start.</em></p>
-            <a href="https://github.com/memstechtips/UnattendedWinstall" target="_blank">Download UnattendedWinstall</a>
+            <a href="https://github.com/memstechtips/UnattendedWinstall" target="_blank" rel="noopener noreferrer">Download UnattendedWinstall</a>
 
             <h2>3. System Hardening</h2>
             <p><strong>Windows Hardening Tools:</strong></p>
@@ -782,7 +383,7 @@
                         <li>Network security hardening</li>
                         <li>And many more security configurations</li>
                     </ul>
-                <a href="https://github.com/HotCakeX/Harden-Windows-Security" target="_blank">Get Harden-Windows-Security</a>
+                <a href="https://github.com/HotCakeX/Harden-Windows-Security" target="_blank" rel="noopener noreferrer">Get Harden-Windows-Security</a>
                 </li>
             </ul>
 
@@ -796,7 +397,7 @@
                         <li>Firewall rules configuration</li>
                         <li>Security policies management</li>
                     </ul>
-                <a href="https://www.defenderui.com/Download/InstallDefenderUI.exe" target="_blank">Download DefenderUI</a>
+                <a href="https://www.defenderui.com/Download/InstallDefenderUI.exe" target="_blank" rel="noopener noreferrer">Download DefenderUI</a>
                 </li>
             </ul>
 
@@ -837,32 +438,32 @@
             <p><strong>Browser Extensions:</strong></p>
             <ul>
                 <li>uBlock Origin: Powerful content blocker for browsers.<br>
-                <a href="https://ublockorigin.com/" target="_blank">Get uBlock Origin</a></li>
+                <a href="https://ublockorigin.com/" target="_blank" rel="noopener noreferrer">Get uBlock Origin</a></li>
                 
                 <li>AdGuard Browser Extension: Comprehensive ad blocking solution.<br>
-                <a href="https://adguard.com/en/adguard-browser-extension/overview.html" target="_blank">Get AdGuard Extension</a></li>
+                <a href="https://adguard.com/en/adguard-browser-extension/overview.html" target="_blank" rel="noopener noreferrer">Get AdGuard Extension</a></li>
             </ul>
 
             <h2>5. Patching & Remote Management</h2>
             <p><strong>Patching Solutions:</strong></p>
             <ul>
                 <li>0patch: A security patch management tool that applies patches for vulnerabilities before they are officially fixed by Microsoft.<br>
-                <a href="https://0patch.com/download.html" target="_blank">Download 0patch</a></li>
+                <a href="https://0patch.com/download.html" target="_blank" rel="noopener noreferrer">Download 0patch</a></li>
                 <li>PatchMyPC: Free updater for common third-party software. Supports silent installation and automatic updates for many popular applications.<br>
-                <a href="https://patchmypc.com/home-updater" target="_blank">Download PatchMyPC Home Updater</a></li>
+                <a href="https://patchmypc.com/home-updater" target="_blank" rel="noopener noreferrer">Download PatchMyPC Home Updater</a></li>
             </ul>
 
             <p><strong>Remote Management:</strong></p>
             <ul>
                 <li>Pulseway: A remote monitoring and management tool with mobile apps and automated patch management.<br>
-                <a href="https://www.pulseway.com/download" target="_blank">Download Pulseway</a></li>
+                <a href="https://www.pulseway.com/download" target="_blank" rel="noopener noreferrer">Download Pulseway</a></li>
                 <li>Action1: Alternative remote management platform with patch management and software deployment capabilities.<br>
-                <a href="https://www.action1.com/download-rmm/" target="_blank">Download Action1</a></li>
+                <a href="https://www.action1.com/download-rmm/" target="_blank" rel="noopener noreferrer">Download Action1</a></li>
             </ul>
 
             <h2>6. Other Software via Ninite</h2>
             <p>Ninite is a great way to quickly install essential applications on a fresh Windows system:</p>
-            <p><a href="https://ninite.com/7zip-brave-chrome-discord-notepadplusplus-putty-steam-vlc-winscp-wiztree/ninite.exe" target="_blank">Download Ninite Installer</a></p>
+            <p><a href="https://ninite.com/7zip-brave-chrome-discord-notepadplusplus-putty-steam-vlc-winscp-wiztree/ninite.exe" target="_blank" rel="noopener noreferrer">Download Ninite Installer</a></p>
             
             <p><strong>Summary of Tools in the Ninite Installer:</strong></p>
             <ul>
@@ -878,6 +479,570 @@
                 <li>WizTree: A disk space analyzer to find large files and clean up your disk</li>
             </ul>
         </div>
+  </div>
+</dialog>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+'use strict';
+/* ============================================================
+   IP Lookup — single-file app
+   Providers: ipwho.is (primary) -> ipapi.co (fallback)
+   Hostnames resolved via DNS-over-HTTPS (Cloudflare -> Google)
+   ============================================================ */
+/* ---------------- utils ---------------- */
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+async function copyText(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); ta.remove();
+  }
+  if (btn) {
+    const orig = btn.innerHTML;
+    btn.innerHTML = 'Copied ✓';
+    setTimeout(() => { btn.innerHTML = orig; }, 1200);
+  }
+}
+
+/* ---------------- IP validation ---------------- */
+function isIPv4(ip) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (!m) return false;
+  return m.slice(1).every(o => {
+    if (o.length > 1 && o[0] === '0') return false; // no leading zeros
+    return Number(o) <= 255;
+  });
+}
+const HEX16 = /^[0-9a-fA-F]{1,4}$/;
+function isIPv6(ip) {
+  const addr = ip.split('%')[0]; // strip zone id
+  if (!addr || addr.includes(':::') || /::.*::/.test(addr)) return false;
+  const check = (g) => HEX16.test(g) || isIPv4(g);
+  const count = (groups) => {
+    let n = 0;
+    for (const g of groups) {
+      if (!check(g)) return -1;
+      n += isIPv4(g) ? 2 : 1; // embedded v4 counts as 2 groups
+    }
+    return n;
+  };
+  if (addr.includes('::')) {
+    const [head, tail] = addr.split('::');
+    const h = head ? head.split(':') : [];
+    const t = tail ? tail.split(':') : [];
+    const hn = count(h), tn = count(t);
+    if (hn < 0 || tn < 0) return false;
+    return hn + tn <= 7;
+  }
+  return count(addr.split(':')) === 8;
+}
+const isIP = (s) => isIPv4(s) || isIPv6(s);
+
+/* Classify special-use addresses so we don't waste API calls on them */
+function classifyIP(ip) {
+  if (isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    if (a === 10) return 'Private (RFC 1918)';
+    if (a === 172 && b >= 16 && b <= 31) return 'Private (RFC 1918)';
+    if (a === 192 && b === 168) return 'Private (RFC 1918)';
+    if (a === 127) return 'Loopback';
+    if (a === 169 && b === 254) return 'Link-local';
+    if (a === 100 && b >= 64 && b <= 127) return 'Carrier-grade NAT (RFC 6598)';
+    if (a === 192 && b === 0 && [2].includes(Number(ip.split('.')[2]))) return 'Documentation (RFC 5737)';
+    if (a === 198 && b === 51 && Number(ip.split('.')[2]) === 100) return 'Documentation (RFC 5737)';
+    if (a === 203 && b === 0 && Number(ip.split('.')[2]) === 113) return 'Documentation (RFC 5737)';
+    if (ip === '0.0.0.0') return 'Unspecified';
+    if (ip === '255.255.255.255') return 'Broadcast';
+    return 'public';
+  }
+  const low = ip.toLowerCase().split('%')[0];
+  if (low === '::1') return 'Loopback';
+  if (low === '::') return 'Unspecified';
+  if (/^(fc|fd)/.test(low)) return 'Private (ULA, RFC 4193)';
+  if (/^fe[89ab]/.test(low)) return 'Link-local';
+  return 'public';
+}
+
+/* ---------------- persistent cache + history ---------------- */
+const CACHE_TTL = 24 * 3600 * 1000; // 24h
+const cacheGet = (ip) => {
+  try {
+    const raw = localStorage.getItem('iplookup:' + ip);
+    if (!raw) return null;
+    const { ts, data } = JSON.parse(raw);
+    if (Date.now() - ts > CACHE_TTL) { localStorage.removeItem('iplookup:' + ip); return null; }
+    return { ...data, _cached: true };
+  } catch { return null; }
+};
+const cacheSet = (ip, data) => {
+  try { localStorage.setItem('iplookup:' + ip, JSON.stringify({ ts: Date.now(), data })); }
+  catch { /* storage full / private mode — ignore */ }
+};
+const historyGet = () => {
+  try { return JSON.parse(localStorage.getItem('iplookup:history') || '[]'); } catch { return []; }
+};
+const historyAdd = (tokens) => {
+  try {
+    let h = historyGet().filter(t => !tokens.includes(t));
+    h = [...tokens, ...h].slice(0, 20);
+    localStorage.setItem('iplookup:history', JSON.stringify(h));
+  } catch { /* ignore */ }
+};
+
+/* ---------------- geo providers (with fallback) ---------------- */
+async function fetchIpWhoIs(ip) {
+  const r = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`);
+  if (!r.ok) throw new Error(`ipwho.is HTTP ${r.status}`);
+  const j = await r.json();
+  if (!j.success) throw new Error(j.message || 'ipwho.is lookup failed');
+  const c = j.connection || {}, tz = j.timezone || {}, cur = j.currency || {};
+  return {
+    ip: j.ip, city: j.city, region: j.region, country: j.country, countryCode: j.country_code,
+    lat: j.latitude, lon: j.longitude, isp: c.isp, org: c.org,
+    asn: c.asn ? `AS${c.asn}` : '', timezone: tz.id, currency: cur.code,
+    postal: j.postal, source: 'ipwho.is',
+  };
+}
+async function fetchIpApiCo(ip) {
+  const r = await fetch(`https://ipapi.co/${encodeURIComponent(ip)}/json/`);
+  if (!r.ok) throw new Error(`ipapi.co HTTP ${r.status}`);
+  const j = await r.json();
+  if (j.error) throw new Error(j.reason || 'ipapi.co lookup failed');
+  return {
+    ip: j.ip, city: j.city, region: j.region, country: j.country_name, countryCode: j.country_code,
+    lat: j.latitude, lon: j.longitude, isp: j.org, org: j.org,
+    asn: j.asn, timezone: j.timezone, currency: j.currency,
+    postal: j.postal, source: 'ipapi.co',
+  };
+}
+async function lookupGeo(ip) {
+  const cached = cacheGet(ip);
+  if (cached) return cached;
+  let lastErr;
+  for (const provider of [fetchIpWhoIs, fetchIpApiCo]) {
+    try {
+      const data = await provider(ip);
+      cacheSet(ip, data);
+      return data;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+
+/* ---------------- DNS-over-HTTPS ---------------- */
+async function dohQuery(name, type) {
+  const q = encodeURIComponent(name);
+  const want = type === 'A' ? 1 : type === 'AAAA' ? 28 : 12;
+  const pick = (j) => (j.Answer || []).filter(a => a.type === want).map(a => String(a.data).replace(/\.$/, ''));
+  try {
+    const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${q}&type=${type}`, {
+      headers: { 'Accept': 'application/dns-json' },
+    });
+    if (r.ok) { const ans = pick(await r.json()); if (ans.length) return ans; }
+  } catch { /* fall through */ }
+  try {
+    const r = await fetch(`https://dns.google/resolve?name=${q}&type=${type}`);
+    if (r.ok) { const ans = pick(await r.json()); if (ans.length) return ans; }
+  } catch { /* fall through */ }
+  return [];
+}
+const resolveHostname = (host) => dohQuery(host, 'A');
+function reverseNameV4(ip) {
+  return ip.split('.').reverse().join('.') + '.in-addr.arpa';
+}
+
+/* ---------------- state ---------------- */
+const state = {
+  results: [],   // {token, ip, hostname?, data?, kind, error?}
+  view: 'cards',
+  map: null,
+  markers: [],
+};
+
+/* ---------------- status messages ---------------- */
+function setStatus(kind, html) {
+  const box = $('#status');
+  if (!html) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="msg ${kind}" role="status">${html}</div>`;
+}
+function appendStatus(kind, html) {
+  $('#status').insertAdjacentHTML('beforeend', `<div class="msg ${kind}" role="status">${html}</div>`);
+}
+
+/* ---------------- threat-intel pivot links ---------------- */
+const INTEL_LINKS = [
+  ['VirusTotal',  ip => `https://www.virustotal.com/gui/ip-address/${ip}`],
+  ['AbuseIPDB',   ip => `https://www.abuseipdb.com/check/${ip}`],
+  ['Shodan',      ip => `https://www.shodan.io/host/${ip}`],
+  ['Censys',      ip => `https://search.censys.io/hosts/${ip}`],
+  ['GreyNoise',   ip => `https://viz.greynoise.io/ip/${ip}`],
+  ['OTX',         ip => `https://otx.alienvault.com/indicator/ip/${ip}`],
+  ['Pulsedive',   ip => `https://pulsedive.com/indicator/?ioc=${encodeURIComponent(ip)}`],
+  ['urlscan',     ip => `https://urlscan.io/search/#ip%3A${encodeURIComponent(ip)}`],
+  ['X-Force',     ip => `https://exchange.xforce.ibmcloud.com/ip/${ip}`],
+  ['CrowdSec',    ip => `https://app.crowdsec.net/cti/${ip}`],
+];
+const intelIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></svg>`;
+
+/* ---------------- card rendering ---------------- */
+function fieldRow(label, value, mono = false) {
+  if (value === undefined || value === null || value === '') return '';
+  return `<dt>${esc(label)}</dt><dd class="${mono ? 'mono' : ''}">${esc(value)}</dd>`;
+}
+function cardSkeleton(token) {
+  return `<article class="card skeleton" data-token="${esc(token)}">
+    <div class="card-head"><div class="skel" style="width:55%;height:20px"></div></div>
+    <div class="kv">
+      <div class="skel" style="height:14px"></div><div class="skel" style="height:14px"></div>
+      <div class="skel" style="height:14px"></div><div class="skel" style="height:14px"></div>
+      <div class="skel" style="height:14px"></div><div class="skel" style="height:14px"></div>
     </div>
+  </article>`;
+}
+function renderCard(r) {
+  const card = document.createElement('article');
+  card.className = 'card';
+  card.dataset.token = r.token;
+
+  const badges = [];
+  if (r.data?.source) badges.push(`<span class="badge src">${esc(r.data.source)}</span>`);
+  if (r.data?._cached) badges.push(`<span class="badge cached">cached</span>`);
+  if (r.kind === 'special') badges.push(`<span class="badge private">${esc(r.kindLabel)}</span>`);
+
+  let body;
+  if (r.error) {
+    body = `<div class="msg error" style="margin:0">⚠ ${esc(r.error)}</div>`;
+  } else if (r.kind === 'special') {
+    body = `<dl class="kv">${fieldRow('Note', r.note)}</dl>`;
+  } else {
+    const d = r.data;
+    const loc = [d.city, d.region, d.country].filter(Boolean).join(', ');
+    const coords = (d.lat !== undefined && d.lon !== undefined) ? `${d.lat}, ${d.lon}` : '';
+    body = `<dl class="kv">
+      ${r.hostname ? fieldRow('Hostname', r.hostname, true) : ''}
+      ${fieldRow('Location', loc)}
+      ${fieldRow('Coordinates', coords, true)}
+      ${fieldRow('ISP', d.isp)}
+      ${fieldRow('Org', d.org && d.org !== d.isp ? d.org : '')}
+      ${fieldRow('ASN', d.asn, true)}
+      ${fieldRow('Timezone', d.timezone)}
+      ${fieldRow('Postal', d.postal, true)}
+      ${fieldRow('PTR', d.ptr || '—', true)}
+      ${fieldRow('Currency', d.currency, true)}
+    </dl>
+    <details class="links">
+      <summary>Threat-intel pivots</summary>
+      <div class="link-grid">
+        ${INTEL_LINKS.map(([name, fn]) =>
+          `<a href="${esc(fn(r.ip))}" target="_blank" rel="noopener noreferrer">${intelIcon}${esc(name)}</a>`
+        ).join('')}
+      </div>
+    </details>`;
+  }
+
+  card.innerHTML = `
+    <div class="card-head">
+      <span class="ip">${esc(r.ip)}</span>
+      ${badges.join('')}
+      <button class="copy-btn" data-copy="${esc(r.ip)}" title="Copy IP">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+        Copy
+      </button>
+    </div>${body}`;
+  return card;
+}
+function paintCard(r) {
+  const host = $('#results');
+  const old = host.querySelector(`[data-token="${CSS.escape(r.token)}"]`);
+  const fresh = renderCard(r);
+  if (old) old.replaceWith(fresh); else host.appendChild(fresh);
+}
+
+/* ---------------- table + map ---------------- */
+function renderTable() {
+  const tb = $('#data-table tbody');
+  tb.innerHTML = state.results.map(r => {
+    if (r.error || r.kind === 'special' || !r.data) {
+      return `<tr><td class="mono">${esc(r.ip)}</td><td class="mono">${esc(r.hostname || '')}</td>
+        <td colspan="4" style="color:var(--muted)">${esc(r.error || r.note || r.kindLabel || '—')}</td><td></td></tr>`;
+    }
+    const d = r.data;
+    const loc = [d.city, d.region, d.country].filter(Boolean).join(', ');
+    return `<tr>
+      <td class="mono">${esc(d.ip)}</td><td class="mono">${esc(r.hostname || '')}</td>
+      <td>${esc(loc)}</td><td>${esc(d.isp || d.org || '')}</td>
+      <td class="mono">${esc(d.asn || '')}</td><td>${esc(d.timezone || '')}</td>
+      <td>${esc(d.source || '')}${d._cached ? ' (cached)' : ''}</td>
+    </tr>`;
+  }).join('');
+}
+function ensureMap() {
+  if (state.map || typeof L === 'undefined') return;
+  state.map = L.map('map').setView([20, 0], 2);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 18,
+  }).addTo(state.map);
+}
+function renderMap() {
+  ensureMap();
+  if (!state.map) return;
+  state.markers.forEach(m => m.remove());
+  state.markers = [];
+  const pts = [];
+  for (const r of state.results) {
+    const d = r.data;
+    if (d && d.lat !== undefined && d.lon !== undefined) {
+      const m = L.marker([d.lat, d.lon]).addTo(state.map);
+      m.bindPopup(`<strong>${esc(d.ip)}</strong><br>${esc([d.city, d.country].filter(Boolean).join(', '))}`);
+      state.markers.push(m);
+      pts.push([d.lat, d.lon]);
+    }
+  }
+  if (pts.length) state.map.fitBounds(pts, { padding: [40, 40] });
+  else state.map.setView([20, 0], 2);
+  setTimeout(() => state.map.invalidateSize(), 60);
+}
+function setView(view) {
+  state.view = view;
+  for (const v of ['cards', 'table', 'map']) {
+    $(`#view-${v}`).setAttribute('aria-pressed', String(v === view));
+  }
+  $('#results').hidden = view !== 'cards';
+  $('#table-wrap').hidden = view !== 'table';
+  $('#map').hidden = view !== 'map';
+  if (view === 'table') renderTable();
+  if (view === 'map') renderMap();
+}
+
+/* ---------------- export ---------------- */
+const csvCell = (v) => {
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // block formula injection
+  return `"${s.replace(/"/g, '""')}"`;
+};
+function download(name, mime, text) {
+  const blob = new Blob([text], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+function exportCSV() {
+  const head = ['token', 'ip', 'hostname', 'classification', 'city', 'region', 'country',
+    'country_code', 'latitude', 'longitude', 'isp', 'org', 'asn', 'timezone',
+    'postal', 'currency', 'ptr', 'source', 'error'];
+  const rows = state.results.map(r => {
+    const d = r.data || {};
+    return [r.token, r.ip, r.hostname || '', r.kind === 'special' ? r.kindLabel : 'public',
+      d.city, d.region, d.country, d.countryCode, d.lat, d.lon, d.isp, d.org,
+      d.asn, d.timezone, d.postal, d.currency, d.ptr || '', d.source || '', r.error || ''
+    ].map(csvCell).join(',');
+  });
+  download(`ip-lookup_${stamp()}.csv`, 'text/csv;charset=utf-8', head.join(',') + '\n' + rows.join('\n'));
+  setStatus('success', '✓ CSV downloaded.');
+}
+function exportJSON() {
+  download(`ip-lookup_${stamp()}.json`, 'application/json',
+    JSON.stringify(state.results.map(({ token, ip, hostname, kind, kindLabel, note, error, data }) =>
+      ({ token, ip, hostname, kind, kindLabel, note, error, data })), null, 2));
+  setStatus('success', '✓ JSON downloaded.');
+}
+
+/* ---------------- lookup orchestration ---------------- */
+async function mapLimit(items, limit, fn) {
+  const out = [];
+  for (let i = 0; i < items.length; i += limit) {
+    out.push(...await Promise.allSettled(items.slice(i, i + limit).map(fn)));
+  }
+  return out;
+}
+async function resolveToken(token) {
+  const r = { token, ip: token, hostname: '', kind: 'public', data: null, error: '' };
+  if (isIP(token)) {
+    const cls = classifyIP(token);
+    if (cls !== 'public') {
+      r.kind = 'special'; r.kindLabel = cls;
+      r.note = 'Special-use address — no geolocation lookup performed.';
+      return r;
+    }
+    try {
+      r.data = await lookupGeo(token);
+      // best-effort reverse DNS (non-blocking for the card paint)
+      if (isIPv4(token)) {
+        dohQuery(reverseNameV4(token), 'PTR').then(([ptr]) => {
+          if (ptr) { r.data.ptr = ptr; paintCard(r); }
+        }).catch(() => {});
+      }
+    } catch (e) { r.error = e.message || 'Lookup failed'; }
+    return r;
+  }
+  // hostname -> resolve via DoH, then treat first A record as the target
+  const addrs = await resolveHostname(token);
+  if (!addrs.length) { r.error = `Could not resolve hostname "${token}" via DNS-over-HTTPS`; return r; }
+  r.hostname = token;
+  r.ip = addrs[0];
+  if (addrs.length > 1) r.note = `+${addrs.length - 1} more A record${addrs.length > 2 ? 's' : ''}`;
+  const cls = classifyIP(r.ip);
+  if (cls !== 'public') {
+    r.kind = 'special'; r.kindLabel = cls;
+    r.note = `${token} resolves to ${r.ip} — ${cls}, no geolocation lookup performed.`;
+    return r;
+  }
+  try { r.data = await lookupGeo(r.ip); }
+  catch (e) { r.error = e.message || 'Lookup failed'; }
+  return r;
+}
+
+async function runLookup() {
+  const raw = $('#ip-input').value.split(/[\s,;]+/).map(t => t.trim()).filter(Boolean);
+  const tokens = [...new Set(raw)];
+  if (!tokens.length) { setStatus('error', '⚠ Enter at least one IP address or hostname.'); return; }
+
+  setStatus('', '');
+  state.results = [];
+  $('#results').innerHTML = tokens.map(cardSkeleton).join('');
+  $('#results').hidden = state.view !== 'cards';
+  setControls(true);
+  const t0 = performance.now();
+
+  const settled = await mapLimit(tokens, 5, resolveToken);
+  let ok = 0, failed = 0, special = 0;
+  for (const s of settled) {
+    const r = s.status === 'fulfilled' ? s.value : { token: '?', ip: '?', error: String(s.reason?.message || s.reason) };
+    state.results.push(r);
+    paintCard(r);
+    if (r.error) failed++;
+    else if (r.kind === 'special') special++;
+    else ok++;
+  }
+  historyAdd(tokens);
+
+  const secs = ((performance.now() - t0) / 1000).toFixed(1);
+  const parts = [`${ok} resolved`, `${special} special-use`, `${failed} failed`].filter((_, i) => [ok, special, failed][i] > 0);
+  setStatus(failed ? 'warning' : 'success',
+    `✓ Looked up <strong>${tokens.length}</strong> in ${secs}s — ${parts.join(' · ')}.`);
+  if (state.view === 'table') renderTable();
+  if (state.view === 'map') renderMap();
+  $('#dl-csv').disabled = $('#dl-json').disabled = false;
+  setControls(false);
+}
+function setControls(busy) {
+  $('#lookup-btn').disabled = busy;
+  $('#clear-btn').disabled = busy;
+  $('#ip-input').disabled = busy;
+}
+function clearAll() {
+  $('#ip-input').value = '';
+  $('#results').innerHTML = '';
+  setStatus('', '');
+  state.results = [];
+  $('#dl-csv').disabled = $('#dl-json').disabled = true;
+  if (state.map) { state.markers.forEach(m => m.remove()); state.markers = []; state.map.setView([20, 0], 2); }
+  $('#ip-input').focus();
+}
+
+/* ---------------- history ---------------- */
+function renderHistory() {
+  const h = historyGet();
+  const box = $('#history');
+  if (!h.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = h.map(t =>
+    `<button class="chip" data-h="${esc(t)}" title="Look up ${esc(t)}">${esc(t)}</button>`).join('');
+}
+
+/* ---------------- theme ---------------- */
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $('#theme-label').textContent = theme === 'dark' ? 'Light' : 'Dark';
+  try { localStorage.setItem('iplookup:theme', theme); } catch { /* ignore */ }
+}
+function initTheme() {
+  let t = 'dark';
+  try { t = localStorage.getItem('iplookup:theme') || t; } catch { /* ignore */ }
+  if (!localStorage.getItem('iplookup:theme') && matchMedia('(prefers-color-scheme: light)').matches) t = 'light';
+  setTheme(t);
+}
+
+/* ---------------- events ---------------- */
+function bindEvents() {
+  $('#lookup-btn').addEventListener('click', runLookup);
+  $('#clear-btn').addEventListener('click', clearAll);
+  $('#ip-input').addEventListener('keydown', e => { if (e.key === 'Enter') runLookup(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && document.activeElement !== $('#ip-input') && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault(); $('#ip-input').focus();
+    }
+  });
+  $('#view-cards').addEventListener('click', () => setView('cards'));
+  $('#view-table').addEventListener('click', () => setView('table'));
+  $('#view-map').addEventListener('click', () => setView('map'));
+  $('#dl-csv').addEventListener('click', exportCSV);
+  $('#dl-json').addEventListener('click', exportJSON);
+  $('#theme-btn').addEventListener('click', () =>
+    setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+  $('#history-btn').addEventListener('click', () => {
+    const box = $('#history');
+    renderHistory();
+    box.hidden = !box.hidden;
+  });
+  $('#history').addEventListener('click', e => {
+    const chip = e.target.closest('[data-h]');
+    if (chip) { $('#ip-input').value = chip.dataset.h; runLookup(); }
+  });
+  // copy buttons (delegated)
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('[data-copy]');
+    if (btn) copyText(btn.dataset.copy, btn);
+  });
+  // tools dialog
+  const dlg = $('#tools-dialog');
+  $('#tools-trigger').addEventListener('click', () => dlg.showModal());
+  $('#tools-close').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  document.addEventListener('click', e => {
+    const cp = e.target.closest('[data-copycode]');
+    if (cp) copyText(cp.dataset.copycode, cp);
+  });
+}
+
+/* ---------------- init ---------------- */
+async function detectOwnIP() {
+  try {
+    const r = await fetch('https://api.ipify.org?format=json');
+    const j = await r.json();
+    if (j.ip && isIP(j.ip)) {
+      $('#ip-input').value = j.ip;
+      runLookup();
+      return;
+    }
+  } catch { /* fall through */ }
+  try { // ipwho.is returns caller info with no path — handy fallback
+    const r = await fetch('https://ipwho.is/');
+    const j = await r.json();
+    if (j.success && j.ip) { $('#ip-input').value = j.ip; runLookup(); }
+  } catch { /* leave input empty */ }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  initTheme();
+  bindEvents();
+  setView('cards');
+  detectOwnIP();
+});
+</script>
 </body>
 </html>
