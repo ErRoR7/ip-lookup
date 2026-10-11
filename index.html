@@ -153,6 +153,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
     <b>IPs</b> → geo, RDAP, reverse DNS, BGP ·
     <b>domains</b> → DNS records, certificate transparency, resolution ·
     <b>URLs</b> → host analysis plus the full enrichment of the host.
+    Toggle Shodan, urlscan, passive DNS, DNSBL, and more per run.
     Defanged indicators (<span class="mono">hxxp://</span>, <span class="mono">bad[.]example[.]com</span>) are refanged automatically.</p>
     <label class="sr-only" for="input">Indicators</label>
     <textarea id="input" spellcheck="false" placeholder="8.8.8.8&#10;1.1.1.1&#10;&#10;example.com&#10;hxxps://bad[.]example[.]com/login?u=1&#10;&#10;Paste firewall / proxy / EDR log lines and hit Extract."></textarea>
@@ -171,6 +172,10 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
       <label class="chk"><input type="checkbox" id="srcDns" checked> DNS / reverse DNS</label>
       <label class="chk"><input type="checkbox" id="srcCt" checked> Certificate transparency</label>
       <label class="chk"><input type="checkbox" id="srcBgp" checked> BGP <span class="muted">(prefixes, RIR)</span></label>
+      <label class="chk"><input type="checkbox" id="srcShodan" checked> Shodan <span class="muted">(ports, CVEs)</span></label>
+      <label class="chk"><input type="checkbox" id="srcUrlscan" checked> urlscan.io</label>
+      <label class="chk"><input type="checkbox" id="srcPdns" checked> Passive DNS</label>
+      <label class="chk"><input type="checkbox" id="srcDnsbl"> DNSBL <span class="muted">(slower)</span></label>
     </div>
     <div class="bar" aria-hidden="true"><i id="prog"></i></div>
     <div class="row small muted" id="progText" role="status">Idle.</div>
@@ -738,6 +743,118 @@ async function enrichBgp(ip) {
   return data;
 }
 
+/* ---------------- enrichment: Shodan InternetDB (keyless) ---------------- */
+async function enrichShodan(ip) {
+  const ck = cacheGet('shodan:' + ip);
+  if (ck) return { ...ck, _cached: true };
+  const data = await timed(`Shodan ${ip}`, async () => {
+    const r = await fetch(`https://internetdb.shodan.io/${encodeURIComponent(ip)}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    return {
+      ports: j.ports || [], vulns: j.vulns || [],
+      hostnames: j.hostnames || [], tags: j.tags || [], isp: j.isp || '',
+    };
+  });
+  cacheSet('shodan:' + ip, data);
+  return data;
+}
+
+/* ---------------- enrichment: urlscan.io (keyless) ---------------- */
+async function enrichUrlscan(indicator, type) {
+  const ck = cacheGet('urlscan:' + indicator);
+  if (ck) return { ...ck, _cached: true };
+  const q = type === 'url' ? `page.url:"${indicator.replace(/"/g, '')}"`
+    : type === 'domain' ? `domain:${indicator}` : `ip:${indicator}`;
+  const data = await timed(`urlscan ${indicator}`, async () => {
+    const r = await fetch(`https://urlscan.io/api/v1/search/?size=5&q=${encodeURIComponent(q)}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    return {
+      total: j.total || 0,
+      scans: (j.results || []).map(x => ({
+        time: ((x.task && x.task.time) || '').slice(0, 10),
+        url: (x.task && x.task.url) || '',
+        id: x._id || '',
+      })),
+    };
+  });
+  cacheSet('urlscan:' + indicator, data);
+  return data;
+}
+
+/* ---------------- enrichment: ThreatMiner passive DNS (keyless) ---------------- */
+async function enrichPdns(target, isIp) {
+  const ck = cacheGet('pdns:' + target);
+  if (ck) return { ...ck, _cached: true };
+  const data = await timed(`pDNS ${target}`, async () => {
+    const url = isIp
+      ? `https://api.threatminer.org/v2/host.php?q=${encodeURIComponent(target)}&rt=2`
+      : `https://api.threatminer.org/v2/domain.php?q=${encodeURIComponent(target)}&rt=2`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    const results = j.results || [];
+    return {
+      count: results.length,
+      records: results.slice(0, 10).map(x => {
+        const other = isIp ? (x.domain || x.host || '') : (x.ip_address || x.ip || '');
+        const seen = x.first_seen || x.firstseen || '';
+        return `${other}${seen ? ` (${String(seen).slice(0, 10)})` : ''}`;
+      }).filter(Boolean),
+    };
+  });
+  cacheSet('pdns:' + target, data);
+  return data;
+}
+
+/* ---------------- enrichment: DNSBL via DoH (keyless) ---------------- */
+const DNSBLS = [
+  ['zen.spamhaus.org', 'Spamhaus ZEN'],
+  ['bl.spamcop.net', 'SpamCop'],
+  ['b.barracudacentral.org', 'Barracuda'],
+];
+function dnsblVerdict(answers) {
+  const a = (answers || []).map(String);
+  // 127.255.255.x = operator error (rate limited / public resolver) — never a listing
+  if (a.some(x => /^127\.255\.255\.\d+$/.test(x))) return 'error';
+  if (a.some(x => /^127\.\d+\.\d+\.\d+$/.test(x))) return 'listed';
+  return 'clean';
+}
+async function enrichDnsbl(ip) {
+  if (!isIPv4(ip)) return { skipped: 'IPv4 only' };
+  const rev = ip.split('.').reverse().join('.');
+  const lists = await Promise.all(DNSBLS.map(async ([zone, name]) => {
+    try {
+      const ans = await timed(`DNSBL ${name} ${ip}`, () => dohQuery(`${rev}.${zone}`, 'A'));
+      return { name, verdict: dnsblVerdict(ans) };
+    } catch { return { name, verdict: 'error' }; }
+  }));
+  return { lists };
+}
+
+/* ---------------- enrichment: domain RDAP (keyless) ---------------- */
+async function enrichDomainRdap(domain) {
+  const ck = cacheGet('rdap-dom:' + domain);
+  if (ck) return { ...ck, _cached: true };
+  const data = await timed(`RDAP ${domain}`, async () => {
+    const r = await fetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    const out = { registrar: '', created: '', expires: '', handle: j.handle || '' };
+    for (const e of j.entities || []) {
+      if ((e.roles || []).includes('registrar') && !out.registrar) out.registrar = vcardProp(e, 'fn');
+    }
+    for (const ev of j.events || []) {
+      if (ev.eventAction === 'registration' && ev.eventDate) out.created = ev.eventDate.slice(0, 10);
+      if (ev.eventAction === 'expiration' && ev.eventDate) out.expires = ev.eventDate.slice(0, 10);
+    }
+    return out;
+  });
+  cacheSet('rdap-dom:' + domain, data);
+  return data;
+}
+
 /* ---------------- state ---------------- */
 const state = { rows: [], running: false, stopFlag: false, expandedAll: false };
 const srcOn = (id) => $('#' + id).checked;
@@ -763,6 +880,11 @@ async function enrichIndicator(item, onProgress) {
         port: u.port || '(default)', path: u.pathname,
         params: [...u.searchParams.keys()].length,
       };
+      if (need('srcUrlscan')) {
+        try { row.enrich.urlscan = await enrichUrlscan(item.value, 'url'); }
+        catch (e) { row.errors.push(`urlscan: ${e.message}`); }
+        onProgress();
+      }
       // fall through: enrich the host as ip or domain
       item = isIP(row.hostname)
         ? { type: 'ip', value: row.hostname }
@@ -778,6 +900,10 @@ async function enrichIndicator(item, onProgress) {
       if (need('srcRdap')) jobs.push(['rdap', enrichRdap(row.ip)]);
       if (need('srcDns')) jobs.push(['ptr', enrichPtr(row.ip)]);
       if (need('srcBgp')) jobs.push(['bgp', enrichBgp(row.ip)]);
+      if (need('srcShodan')) jobs.push(['shodan', enrichShodan(row.ip)]);
+      if (need('srcUrlscan')) jobs.push(['urlscan', enrichUrlscan(row.ip, 'ip')]);
+      if (need('srcPdns')) jobs.push(['pdns', enrichPdns(row.ip, true)]);
+      if (need('srcDnsbl')) jobs.push(['dnsbl', enrichDnsbl(row.ip)]);
       for (const [key, p] of jobs) {
         try { row.enrich[key] = await p; }
         catch (e) { row.errors.push(`${key}: ${e.message}`); }
@@ -796,6 +922,21 @@ async function enrichIndicator(item, onProgress) {
       if (need('srcCt')) {
         try { row.enrich.ct = await enrichCt(row.hostname); }
         catch (e) { row.errors.push(`ct: ${e.message}`); }
+        onProgress();
+      }
+      if (need('srcRdap')) {
+        try { row.enrich.rdapDom = await enrichDomainRdap(row.hostname); }
+        catch (e) { row.errors.push(`rdap: ${e.message}`); }
+        onProgress();
+      }
+      if (need('srcPdns')) {
+        try { row.enrich.pdns = await enrichPdns(row.hostname, false); }
+        catch (e) { row.errors.push(`pdns: ${e.message}`); }
+        onProgress();
+      }
+      if (need('srcUrlscan')) {
+        try { row.enrich.urlscan = await enrichUrlscan(row.hostname, 'domain'); }
+        catch (e) { row.errors.push(`urlscan: ${e.message}`); }
         onProgress();
       }
       // if we resolved an IP, also run IP enrichment on it
@@ -848,7 +989,8 @@ function ptrOf(r) {
   return '';
 }
 function srcDots(r) {
-  const defs = [['geo', 'Geo'], ['rdap', 'RDAP'], ['ptr', 'PTR'], ['dns', 'DNS'], ['ct', 'CT'], ['bgp', 'BGP']];
+  const defs = [['geo', 'Geo'], ['rdap', 'RDAP'], ['rdapDom', 'RDAP'], ['ptr', 'PTR'], ['dns', 'DNS'],
+    ['ct', 'CT'], ['bgp', 'BGP'], ['shodan', 'Shodan'], ['urlscan', 'urlscan'], ['pdns', 'pDNS'], ['dnsbl', 'DNSBL']];
   return defs.map(([k, label]) => {
     if (!(k in r.enrich)) return `<span class="src-key" title="${label} not run"><span class="src-dot src-skip"></span>${label}</span>`;
     const failed = r.errors.some(e => e.startsWith(k + ':'));
@@ -893,6 +1035,26 @@ function detailHtml(r) {
     ${r.urlParts ? `<div class="detail-box"><h4>URL analysis</h4><dl>
       ${kv('Scheme', r.urlParts.scheme)}${kv('Host', r.urlParts.host)}${kv('Port', r.urlParts.port)}
       ${kv('Path', r.urlParts.path)}${kv('Query params', r.urlParts.params)}
+    </dl></div>` : ''}
+    ${r.enrich.shodan ? `<div class="detail-box"><h4>Shodan InternetDB ${r.enrich.shodan._cached ? '(cached)' : ''}</h4><dl>
+      ${kv('Open ports', (r.enrich.shodan.ports || []).join(', '))}
+      ${kv('CVEs', r.enrich.shodan.vulns)}
+      ${kv('Hostnames', r.enrich.shodan.hostnames)}
+      ${kv('Tags', r.enrich.shodan.tags)}
+      ${kv('ISP', r.enrich.shodan.isp)}
+    </dl></div>` : ''}
+    ${r.enrich.urlscan ? `<div class="detail-box"><h4>urlscan.io (${r.enrich.urlscan.total} total scans)</h4><dl>
+      ${(r.enrich.urlscan.scans || []).map(x => kv(x.time, `<a href="https://urlscan.io/result/${esc(x.id)}/" target="_blank" rel="noopener noreferrer">${esc(x.url.slice(0, 60))}</a>`)).join('') || kv('Note', 'no scans found')}
+    </dl></div>` : ''}
+    ${r.enrich.pdns ? `<div class="detail-box"><h4>Passive DNS (${r.enrich.pdns.count} records)</h4><dl>
+      ${kv('Recent', r.enrich.pdns.records)}
+    </dl></div>` : ''}
+    ${r.enrich.dnsbl ? `<div class="detail-box"><h4>DNSBL</h4><dl>
+      ${(r.enrich.dnsbl.lists || []).map(l => kv(l.name, l.verdict === 'listed' ? '⚠ LISTED' : l.verdict)).join('') || kv('Note', r.enrich.dnsbl.skipped || '')}
+    </dl></div>` : ''}
+    ${r.enrich.rdapDom ? `<div class="detail-box"><h4>Domain RDAP ${r.enrich.rdapDom._cached ? '(cached)' : ''}</h4><dl>
+      ${kv('Registrar', r.enrich.rdapDom.registrar)}${kv('Created', r.enrich.rdapDom.created)}
+      ${kv('Expires', r.enrich.rdapDom.expires)}${kv('Handle', r.enrich.rdapDom.handle)}
     </dl></div>` : ''}
     ${r.errors.length ? `<div class="detail-box"><h4>Errors</h4><dl>${kv('Failed', r.errors)}</dl></div>` : ''}
     <div class="detail-box"><h4>Pivots</h4><div class="pivots">${pivots}</div>
@@ -983,13 +1145,18 @@ const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 function exportCsv() {
   const head = ['indicator', 'type', 'ip', 'hostname', 'special', 'city', 'region', 'country',
     'country_code', 'lat', 'lon', 'asn', 'isp', 'org', 'timezone', 'ptr',
-    'rdap_netblock', 'rdap_abuse', 'bgp_prefixes', 'errors'];
+    'rdap_netblock', 'rdap_abuse', 'bgp_prefixes', 'shodan_ports', 'shodan_cves',
+    'urlscan_total', 'dnsbl', 'registrar', 'domain_created', 'errors'];
   const lines = state.rows.map(r => {
     const g = r.enrich.geo || {}, rd = r.enrich.rdap || {}, bgp = r.enrich.bgp || {};
+    const sh = r.enrich.shodan || {}, us = r.enrich.urlscan || {}, rd2 = r.enrich.rdapDom || {};
+    const dnsbl = (r.enrich.dnsbl?.lists || []).map(l => `${l.name}:${l.verdict}`).join('; ');
     return [r.indicator, r.type, r.ip, r.hostname, r.special, g.city, g.region, g.country,
       g.countryCode, g.lat, g.lon, g.asn, g.isp, g.org, g.timezone,
       r.enrich.ptr?.ptr || '', rd.netblock || '', rd.abuseEmail || '',
-      (bgp.prefixes || []).join('; '), r.errors.join('; ')].map(csvCell).join(',');
+      (bgp.prefixes || []).join('; '), (sh.ports || []).join('; '), (sh.vulns || []).join('; '),
+      us.total || '', dnsbl, rd2.registrar || '', rd2.created || '',
+      r.errors.join('; ')].map(csvCell).join(',');
   });
   download(`ip-lookup_${stamp()}.csv`, 'text/csv;charset=utf-8', head.join(',') + '\n' + lines.join('\n'));
   log('inf', `Exported ${state.rows.length} rows to CSV`);
