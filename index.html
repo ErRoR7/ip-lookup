@@ -150,7 +150,6 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
   <span class="badge">no API keys</span>
   <span class="spacer"></span>
   <button class="ghost small" id="themeBtn" title="Toggle theme">◐ Theme</button>
-  <button class="ghost small" id="toolsBtn" title="Windows tools">🛠 Tools</button>
 </header>
 
 <main>
@@ -1375,7 +1374,6 @@ function bind() {
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
   const dlg = $('#toolsDialog');
   const openTools = () => dlg.showModal();
-  $('#toolsBtn').addEventListener('click', openTools);
   $('#cornerBtn').addEventListener('click', openTools);
   $('#toolsClose').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
