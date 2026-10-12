@@ -731,20 +731,46 @@ async function enrichCt(domain) {
   const ck = cacheGet('ct:' + domain);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`CT ${domain}`, async () => {
-    const r = await fetch(`https://crt.sh/?q=%25.${encodeURIComponent(domain)}&output=json`);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const arr = await r.json();
-    const seen = new Set(), certs = [];
-    const sorted = [...arr].sort((a, b) => new Date(b.not_before) - new Date(a.not_before));
-    for (const c of sorted) {
-      const cn = c.common_name || '';
-      if (seen.has(cn)) continue;
-      seen.add(cn);
-      const issuer = (c.issuer_name || '').split('O=').pop()?.split(',')[0] || c.issuer_name || '';
-      certs.push({ cn, issuer, from: (c.not_before || '').slice(0, 10), to: (c.not_after || '').slice(0, 10) });
-      if (certs.length >= 8) break;
+    // crt.sh is intermittently flaky (502/504/429 under load): one retry with a
+    // short backoff, then fall back to Cert Spotter (keyless, CORS-open API).
+    // Both map to the same {via, count, certs[]} shape.
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) await new Promise(r => setTimeout(r, 1000));
+      try {
+        const r = await fetch(`https://crt.sh/?q=%25.${encodeURIComponent(domain)}&output=json`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const arr = await r.json();
+        const seen = new Set(), certs = [];
+        const sorted = [...arr].sort((a, b) => new Date(b.not_before) - new Date(a.not_before));
+        for (const c of sorted) {
+          const cn = c.common_name || '';
+          if (seen.has(cn)) continue;
+          seen.add(cn);
+          const issuer = (c.issuer_name || '').split('O=').pop()?.split(',')[0] || c.issuer_name || '';
+          certs.push({ cn, issuer, from: (c.not_before || '').slice(0, 10), to: (c.not_after || '').slice(0, 10) });
+          if (certs.length >= 8) break;
+        }
+        return { via: 'crt.sh', count: arr.length, certs };
+      } catch (e) { lastErr = e; }
     }
-    return { count: arr.length, certs };
+    try {
+      const r = await fetch(`https://api.certspotter.com/v1/issuances?domain=${encodeURIComponent(domain)}&include_subdomains=true&expand=dns_names`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const arr = await r.json();
+      const seen = new Set(), certs = [];
+      const sorted = [...arr].sort((a, b) => new Date(b.not_before) - new Date(a.not_before));
+      for (const c of sorted) {
+        const names = c.dns_names || [];
+        const cn = names[0] || '';
+        if (!cn || seen.has(cn)) continue;
+        seen.add(cn);
+        const issuer = `Cert Spotter${names.length > 1 ? ` (+${names.length - 1} SANs)` : ''}`;
+        certs.push({ cn, issuer, from: (c.not_before || '').slice(0, 10), to: (c.not_after || '').slice(0, 10) });
+        if (certs.length >= 8) break;
+      }
+      return { via: 'certspotter', count: arr.length, certs };
+    } catch (e) { throw lastErr || e; }
   });
   cacheSet('ct:' + domain, data);
   return data;
@@ -1255,7 +1281,7 @@ function detailHtml(r) {
       ${kv('A', dns?.A)}${kv('AAAA', dns?.AAAA)}${kv('MX', dns?.MX)}
       ${kv('NS', dns?.NS)}${kv('TXT', dns?.TXT)}
     </dl></div>` : ''}
-    ${ct ? `<div class="detail-box"><h4>Certificate transparency (${ct.count} certs)</h4><dl>
+    ${ct ? `<div class="detail-box"><h4>Certificate transparency (${ct.count} certs${ct.via && ct.via !== 'crt.sh' ? ' via ' + ct.via : ''})</h4><dl>
       ${ct.certs.map(c => kv(c.cn, `${c.issuer} · ${c.from} → ${c.to}`)).join('') || kv('Note', 'no certificates found')}
     </dl></div>` : ''}
     ${bgp ? `<div class="detail-box"><h4>BGP / ASN (RIPEstat) ${bgp._cached ? '(cached)' : ''}</h4><dl>
