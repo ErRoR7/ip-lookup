@@ -192,6 +192,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
       <label class="chk"><input type="checkbox" id="srcPdns" checked> Passive DNS <span class="muted">(hackertarget)</span></label>
       <label class="chk"><input type="checkbox" id="srcDnsbl"> DNSBL <span class="muted">(slower)</span></label>
       <label class="chk"><input type="checkbox" id="srcIplogs" checked> VPN / proxy <span class="muted">(IPLogs)</span></label>
+      <label class="chk"><input type="checkbox" id="srcIp99" checked> Risk score <span class="muted">(IP99)</span></label>
       <label class="chk"><input type="checkbox" id="srcTor" checked> Tor exit</label>
     </div>
     <div class="bar" aria-hidden="true"><i id="prog"></i></div>
@@ -450,8 +451,8 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
 /* ================================================================
    IP Lookup & Enrich — SOC-style single file.
    Keyless enrichment only: ipwho.is/ipapi.co, rdap.org, DoH,
-   crt.sh, stat.ripe.net. No data leaves the browser except to
-   these public APIs.
+   crt.sh, stat.ripe.net, iplogs.com, ip99.com. No data leaves
+   the browser except to these public APIs.
    ================================================================ */
 /* ---------------- utils ---------------- */
 const $  = (s, r = document) => r.querySelector(s);
@@ -979,6 +980,8 @@ function computeScore(row) {
   const vulns = (row.enrich.shodan?.vulns || []).length;
   if (vulns) sc += Math.min(15, vulns * 5);
   if ((row.enrich.dnsbl?.lists || []).some(l => l.verdict === 'listed')) sc += 25;
+  const ip99 = row.enrich.ip99;
+  if (ip99?.score) sc += Math.min(25, Math.round(ip99.score / 4));
   const tags = row.tags || [];
   if (tags.some(t => t.t.startsWith('RES-PROXY'))) sc += 25;
   if (tags.some(t => t.t.startsWith('PROXY PORTS'))) sc += 20;
@@ -1013,6 +1016,25 @@ async function enrichIplogs(ip) {
     };
   });
   cacheSet('iplogs:' + ip, data);
+  return data;
+}
+
+/* ---------------- enrichment: IP99 time-aware risk score (keyless) ---------------- */
+async function enrichIp99(ip) {
+  const ck = cacheGet('ip99:' + ip);
+  if (ck) return { ...ck, _cached: true };
+  const data = await timed(`IP99 ${ip}`, async () => {
+    const r = await fetch(`https://ip99.com/v1/ip/${encodeURIComponent(ip)}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}${r.status === 429 ? ' (daily quota)' : ''}`);
+    const j = await r.json();
+    const risk = j.risk || {};
+    return {
+      score: risk.score ?? '', level: risk.level || '',
+      signals: risk.signals || [], evidence: j.evidence_state || '',
+      usageType: j.network?.usage_type || '',
+    };
+  });
+  cacheSet('ip99:' + ip, data);
   return data;
 }
 
@@ -1062,6 +1084,9 @@ function computeTags(row) {
   if (il?.vpnProvider) tags.push({ t: 'VPN: ' + String(il.vpnProvider).toUpperCase().slice(0, 24), c: 'red' });
   else if (il?.verdict === 'vpn_detected') tags.push({ t: 'VPN', c: 'red' });
   else if (il?.verdict === 'vpn_likely') tags.push({ t: 'VPN?', c: 'amber' });
+  const ip99 = row.enrich.ip99;
+  if (ip99?.score >= 50) tags.push({ t: 'IP99 RISK ' + String(ip99.level || ip99.score).toUpperCase(), c: 'red' });
+  else if (ip99?.score >= 25) tags.push({ t: 'IP99 RISK?', c: 'amber' });
   if (row.enrich.tor) tags.push({ t: 'TOR EXIT', c: 'red' });
   tags.push(...proxySignals(row));
   const vulns = row.enrich.shodan?.vulns || [];
@@ -1110,6 +1135,7 @@ async function enrichIndicator(item, onProgress) {
     if (need('srcPdns')) add('pdns', () => enrichPdns(ip, true));
     if (need('srcDnsbl')) add('dnsbl', () => enrichDnsbl(ip));
     if (need('srcIplogs')) add('iplogs', () => enrichIplogs(ip));
+    if (need('srcIp99')) add('ip99', () => enrichIp99(ip));
   };
 
   try {
@@ -1236,7 +1262,7 @@ function ptrOf(r) {
 function srcDots(r) {
   const defs = [['geo', 'Geo'], ['rdap', 'RDAP'], ['rdapDom', 'RDAP'], ['ptr', 'PTR'], ['dns', 'DNS'],
     ['ct', 'CT'], ['bgp', 'BGP'], ['shodan', 'Shodan'], ['urlscan', 'urlscan'], ['pdns', 'pDNS'],
-    ['dnsbl', 'DNSBL'], ['iplogs', 'VPN']];
+    ['dnsbl', 'DNSBL'], ['iplogs', 'VPN'], ['ip99', 'IP99']];
   return defs.map(([k, label]) => {
     if (!(k in r.enrich)) return `<span class="src-key" title="${label} not run"><span class="src-dot src-skip"></span>${label}</span>`;
     const failed = r.errors.some(e => e.startsWith(k + ':'));
@@ -1316,6 +1342,11 @@ function detailHtml(r) {
       ${kv('Verdict', r.enrich.iplogs.verdict)}${kv('Score', r.enrich.iplogs.score)}
       ${kv('Confidence', r.enrich.iplogs.confidence)}${kv('VPN provider', r.enrich.iplogs.vpnProvider)}
       ${kv('Conn. type', r.enrich.iplogs.connType)}${kv('Signals', r.enrich.iplogs.signals)}
+    </dl></div>` : ''}
+    ${r.enrich.ip99 ? `<div class="detail-box"><h4>Risk score (IP99) ${r.enrich.ip99._cached ? '(cached)' : ''}</h4><dl>
+      ${kv('Score', r.enrich.ip99.score)}${kv('Level', r.enrich.ip99.level)}
+      ${kv('Signals', r.enrich.ip99.signals)}${kv('Evidence', r.enrich.ip99.evidence)}
+      ${kv('Usage type', r.enrich.ip99.usageType)}
     </dl></div>` : ''}
     ${r.enrich.tor ? `<div class="detail-box"><h4>Tor</h4><dl>${kv('Exit node', 'YES — this IP is a current Tor exit')}</dl></div>` : ''}
     ${r.errors.length ? `<div class="detail-box"><h4>Errors</h4><dl>${kv('Failed', r.errors)}</dl></div>` : ''}
@@ -1421,7 +1452,7 @@ function exportCsv() {
     'country_code', 'lat', 'lon', 'asn', 'isp', 'org', 'timezone', 'ptr',
     'rdap_netblock', 'rdap_abuse', 'bgp_prefixes', 'shodan_ports', 'shodan_cves',
     'urlscan_total', 'dnsbl', 'registrar', 'domain_created',
-    'risk_score', 'kev_cves', 'hash_type', 'asn_holder', 'errors'];
+    'risk_score', 'kev_cves', 'ip99_score', 'ip99_signals', 'hash_type', 'asn_holder', 'errors'];
   const lines = state.rows.map(r => {
     const g = r.enrich.geo || {}, rd = r.enrich.rdap || {}, bgp = r.enrich.bgp || {};
     const sh = r.enrich.shodan || {}, us = r.enrich.urlscan || {}, rd2 = r.enrich.rdapDom || {};
@@ -1431,7 +1462,8 @@ function exportCsv() {
       r.enrich.ptr?.ptr || '', rd.netblock || '', rd.abuseEmail || '',
       (bgp.prefixes || []).join('; '), (sh.ports || []).join('; '), (sh.vulns || []).join('; '),
       us.total || '', dnsbl, rd2.registrar || '', rd2.created || '',
-      r.score || 0, (r.enrich.kev || []).join('; '), r.hashType || '',
+      r.score || 0, (r.enrich.kev || []).join('; '), r.enrich.ip99?.score ?? '',
+      (r.enrich.ip99?.signals || []).join('; '), r.hashType || '',
       r.enrich.asnInfo?.holder || '',
       r.errors.join('; ')].map(csvCell).join(',');
   });
