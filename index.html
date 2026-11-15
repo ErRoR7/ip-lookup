@@ -210,6 +210,8 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
         <option value="ip">IPs only</option>
         <option value="domain">Domains only</option>
         <option value="url">URLs only</option>
+        <option value="hash">Hashes only</option>
+        <option value="asn">ASNs only</option>
       </select>
       <label class="chk"><input type="checkbox" id="hideSpecial"> Hide special-use</label>
       <span class="spacer"></span>
@@ -223,7 +225,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
           <th style="width:34px"></th><th>Indicator</th><th>Risk</th><th>Location</th><th>ASN</th>
           <th>Organization</th><th>PTR / DNS</th><th>Enriched</th>
         </tr></thead>
-        <tbody id="tbody"><tr><td colspan="7" class="muted" style="text-align:center;padding:26px">No results yet — paste indicators above and hit Lookup.</td></tr></tbody>
+        <tbody id="tbody"><tr><td colspan="8" class="muted" style="text-align:center;padding:26px">No results yet — paste indicators above and hit Lookup.</td></tr></tbody>
       </table>
     </div>
     <div class="row small muted" style="margin-top:8px"><span id="rowCount"></span></div>
@@ -497,19 +499,24 @@ const HEX16 = /^[0-9a-fA-F]{1,4}$/;
 function isIPv6(ip) {
   const addr = ip.split('%')[0];
   if (!addr || addr.includes(':::') || /::.*::/.test(addr)) return false;
-  const check = (g) => HEX16.test(g) || isIPv4(g);
-  const count = (groups) => {
+  // Only the final group may be IPv4-dotted (e.g. ::ffff:192.0.2.1); it counts as 2 groups.
+  const count = (groups, lastMayBeV4) => {
     let n = 0;
-    for (const g of groups) { if (!check(g)) return -1; n += isIPv4(g) ? 2 : 1; }
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i];
+      if (i === groups.length - 1 && lastMayBeV4 && isIPv4(g)) { n += 2; continue; }
+      if (!HEX16.test(g)) return -1;
+      n += 1;
+    }
     return n;
   };
   if (addr.includes('::')) {
     const [head, tail] = addr.split('::');
-    const hn = count(head ? head.split(':') : []), tn = count(tail ? tail.split(':') : []);
+    const hn = count(head ? head.split(':') : [], false), tn = count(tail ? tail.split(':') : [], true);
     if (hn < 0 || tn < 0) return false;
     return hn + tn <= 7;
   }
-  return count(addr.split(':')) === 8;
+  return count(addr.split(':'), true) === 8;
 }
 const isIP = (s) => isIPv4(s) || isIPv6(s);
 
@@ -531,6 +538,11 @@ function classifyIP(ip) {
   if (low === '::') return 'Unspecified';
   if (/^(fc|fd)/.test(low)) return 'Private (ULA, RFC 4193)';
   if (/^fe[89ab]/.test(low)) return 'Link-local';
+  if (low.startsWith('::ffff:')) return 'IPv4-mapped IPv6 (RFC 4291)';
+  const g = low.split(':');
+  if (g[0] === '2001' && (g[1] === 'db8' || g[1] === '0db8')) return 'Documentation (RFC 3849)';
+  const firstGroup = parseInt(g[0] || '0', 16);
+  if (firstGroup >= 0xff00) return 'Multicast';
   return 'public';
 }
 
@@ -575,7 +587,10 @@ function extractIndicators(text) {
     add('asn', 'AS' + m[1]);
   }
   // bare domains (skip hosts already captured via URLs and anything with a port)
-  for (const m of clean.matchAll(DOMAIN_RE)) {
+  // strip matched URLs first so domains inside paths/query strings aren't
+  // double-counted as standalone indicators (e.g. ?next=evil.org)
+  const noUrlText = clean.replace(/https?:\/\/[^\s<>"')\]]+/gi, ' ');
+  for (const m of noUrlText.matchAll(DOMAIN_RE)) {
     const d = m[0].toLowerCase();
     if (urlHosts.has(d)) continue;
     if (/^\d+\.\d+$/.test(d)) continue;
@@ -596,8 +611,27 @@ const cacheGet = (k) => {
   } catch { return null; }
 };
 const cacheSet = (k, data) => {
-  try { localStorage.setItem('iplookup:' + k, JSON.stringify({ ts: Date.now(), data })); } catch { /* ignore */ }
+  try { localStorage.setItem('iplookup:' + k, JSON.stringify({ ts: Date.now(), data })); }
+  catch {
+    // storage full: drop expired entries and retry once, then give up silently
+    try { pruneCache(); localStorage.setItem('iplookup:' + k, JSON.stringify({ ts: Date.now(), data })); } catch { /* ignore */ }
+  }
 };
+// drop expired iplookup:* cache entries; never touches non-cache keys
+// (e.g. iplookup:theme, a plain string) or values without a cache timestamp
+function pruneCache() {
+  try {
+    const now = Date.now();
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith('iplookup:') || k === 'iplookup:theme') continue;
+      try {
+        const v = JSON.parse(localStorage.getItem(k));
+        if (v && typeof v === 'object' && typeof v.ts === 'number' && now - v.ts > CACHE_TTL) localStorage.removeItem(k);
+      } catch { /* leave non-JSON values alone */ }
+    }
+  } catch { /* ignore */ }
+}
 
 /* ---------------- enrichment: GEO ---------------- */
 async function enrichGeo(ip) {
@@ -605,7 +639,7 @@ async function enrichGeo(ip) {
   if (ck) return { ...ck, _cached: true };
   const attempts = [
     ['ipwho.is', async () => {
-      const r = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`);
+      const r = await trackedFetch(`https://ipwho.is/${encodeURIComponent(ip)}`);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const j = await r.json();
       if (!j.success) throw new Error(j.message || 'lookup failed');
@@ -618,7 +652,7 @@ async function enrichGeo(ip) {
       };
     }],
     ['ipapi.co', async () => {
-      const r = await fetch(`https://ipapi.co/${encodeURIComponent(ip)}/json/`);
+      const r = await fetchWith429(`https://ipapi.co/${encodeURIComponent(ip)}/json/`, {}, 'ipapi.co');
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const j = await r.json();
       if (j.error) throw new Error(j.reason || 'lookup failed');
@@ -674,7 +708,7 @@ async function enrichRdap(ip) {
   const ck = cacheGet('rdap:' + ip);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`RDAP ${ip}`, async () => {
-    const r = await fetch(`https://rdap.org/ip/${encodeURIComponent(ip)}`);
+    const r = await trackedFetch(`https://rdap.org/ip/${encodeURIComponent(ip)}`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return parseRdap(await r.json());
   });
@@ -690,12 +724,14 @@ async function dohQuery(name, type) {
     .filter(a => a.type === want)
     .map(a => String(a.data).replace(/\.$/, ''));
   try {
-    const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${q}&type=${type}`, {
+    const r = await trackedFetch(`https://cloudflare-dns.com/dns-query?name=${q}&type=${type}`, {
       headers: { Accept: 'application/dns-json' },
     });
-    if (r.ok) { const ans = pick(await r.json()); if (ans.length) return ans; }
+    // A 200 with an empty Answer set (NXDOMAIN/NODATA) is a real answer, not a
+    // reason to query the fallback — only fall through on HTTP errors or throws.
+    if (r.ok) return pick(await r.json());
   } catch { /* fall through to Google */ }
-  const r = await fetch(`https://dns.google/resolve?name=${q}&type=${type}`);
+  const r = await trackedFetch(`https://dns.google/resolve?name=${q}&type=${type}`);
   if (!r.ok) throw new Error(`DoH HTTP ${r.status}`);
   return pick(await r.json());
 }
@@ -715,14 +751,15 @@ async function enrichDns(domain) {
   const ck = cacheGet('dns:' + domain);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`DNS ${domain}`, async () => {
-    const [A, AAAA, MX, TXT, NS] = await Promise.all([
-      dohQuery(domain, 'A').catch(() => []),
-      dohQuery(domain, 'AAAA').catch(() => []),
-      dohQuery(domain, 'MX').catch(() => []),
-      dohQuery(domain, 'TXT').catch(() => []),
-      dohQuery(domain, 'NS').catch(() => []),
-    ]);
-    return { A, AAAA, MX, TXT: TXT.map(t => t.length > 120 ? t.slice(0, 120) + '…' : t), NS };
+    const types = ['A', 'AAAA', 'MX', 'TXT', 'NS'];
+    const settled = await Promise.all(types.map(t =>
+      dohQuery(domain, t).then(v => ({ t, v, err: null })).catch(e => ({ t, v: [], err: e.message || String(e) }))));
+    const out = {};
+    const errors = [];
+    for (const s of settled) { out[s.t] = s.v; if (s.err) errors.push(`${s.t}: ${s.err}`); }
+    if (errors.length === types.length) throw new Error('DoH failed on all types: ' + errors.join('; '));
+    if (errors.length) log('err', `DNS ${domain} partial DoH failure: ${errors.join('; ')}`);
+    return { ...out, TXT: out.TXT.map(t => t.length > 120 ? t.slice(0, 120) + '…' : t), errors };
   });
   cacheSet('dns:' + domain, data);
   return data;
@@ -740,7 +777,7 @@ async function enrichCt(domain) {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt) await new Promise(r => setTimeout(r, 1000));
       try {
-        const r = await fetch(`https://crt.sh/?q=%25.${encodeURIComponent(domain)}&output=json`);
+        const r = await trackedFetch(`https://crt.sh/?q=%25.${encodeURIComponent(domain)}&output=json`);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const arr = await r.json();
         const seen = new Set(), certs = [];
@@ -757,7 +794,7 @@ async function enrichCt(domain) {
       } catch (e) { lastErr = e; }
     }
     try {
-      const r = await fetch(`https://api.certspotter.com/v1/issuances?domain=${encodeURIComponent(domain)}&include_subdomains=true&expand=dns_names`);
+      const r = await trackedFetch(`https://api.certspotter.com/v1/issuances?domain=${encodeURIComponent(domain)}&include_subdomains=true&expand=dns_names`);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const arr = await r.json();
       const seen = new Set(), certs = [];
@@ -783,7 +820,7 @@ async function enrichBgp(ip) {
   const ck = cacheGet('bgp:' + ip);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`RIPEstat ${ip}`, async () => {
-    const r = await fetch(`https://stat.ripe.net/data/network-info/data.json?resource=${encodeURIComponent(ip)}`);
+    const r = await trackedFetch(`https://stat.ripe.net/data/network-info/data.json?resource=${encodeURIComponent(ip)}`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     const d = j.data || {};
@@ -791,7 +828,7 @@ async function enrichBgp(ip) {
     const asn = (d.asns || [])[0];
     if (asn) {
       try {
-        const r2 = await fetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(asn)}`);
+        const r2 = await trackedFetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(asn)}`);
         if (r2.ok) {
           const j2 = await r2.json();
           const all = ((j2.data || {}).prefixes || []).map(p => p.prefix).filter(Boolean);
@@ -811,7 +848,9 @@ async function enrichShodan(ip) {
   const ck = cacheGet('shodan:' + ip);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`Shodan ${ip}`, async () => {
-    const r = await fetch(`https://internetdb.shodan.io/${encodeURIComponent(ip)}`);
+    const r = await trackedFetch(`https://internetdb.shodan.io/${encodeURIComponent(ip)}`);
+    // 404 means the IP has no recorded ports/CVEs — an empty result, not a failure
+    if (r.status === 404) return { ports: [], vulns: [], hostnames: [], tags: [], isp: '' };
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     return {
@@ -830,7 +869,7 @@ async function enrichUrlscan(indicator, type) {
   const q = type === 'url' ? `page.url:"${indicator.replace(/"/g, '')}"`
     : type === 'domain' ? `domain:${indicator}` : `ip:${indicator}`;
   const data = await timed(`urlscan ${indicator}`, async () => {
-    const r = await fetch(`https://urlscan.io/api/v1/search/?size=5&q=${encodeURIComponent(q)}`);
+    const r = await fetchWith429(`https://urlscan.io/api/v1/search/?size=5&q=${encodeURIComponent(q)}`, {}, 'urlscan.io');
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     return {
@@ -852,7 +891,7 @@ async function enrichPdns(target, isIp) {
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`pDNS ${target}`, async () => {
     const ep = isIp ? 'reverseiplookup' : 'hostsearch';
-    const r = await fetch(`https://api.hackertarget.com/${ep}/?q=${encodeURIComponent(target)}`);
+    const r = await trackedFetch(`https://api.hackertarget.com/${ep}/?q=${encodeURIComponent(target)}`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const txt = await r.text();
     if (/api count exceeded/i.test(txt)) return { quota: true, records: [], count: 0 };
@@ -900,7 +939,7 @@ async function enrichDomainRdap(domain) {
   const ck = cacheGet('rdap-dom:' + domain);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`RDAP ${domain}`, async () => {
-    const r = await fetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`);
+    const r = await trackedFetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     const out = { registrar: '', created: '', expires: '', handle: j.handle || '' };
@@ -922,13 +961,13 @@ async function enrichAsn(num) {
   const ck = cacheGet('asn:' + num);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`ASN AS${num}`, async () => {
-    const r = await fetch(`https://stat.ripe.net/data/as-overview/data.json?resource=AS${encodeURIComponent(num)}`);
+    const r = await trackedFetch(`https://stat.ripe.net/data/as-overview/data.json?resource=AS${encodeURIComponent(num)}`);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     const d = j.data || {};
     const out = { asn: 'AS' + num, holder: d.holder || '', announced: !!d.announced, prefixes: [], prefixTotal: 0 };
     try {
-      const r2 = await fetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(num)}`);
+      const r2 = await trackedFetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(num)}`);
       if (r2.ok) {
         const j2 = await r2.json();
         const all = ((j2.data || {}).prefixes || []).map(p => p.prefix).filter(Boolean);
@@ -949,7 +988,7 @@ async function getKev() {
   const ck = cacheGet('kev:list');
   if (ck) { _kev = new Set(ck); return _kev; }
   const cves = await timed('CISA KEV catalog', async () => {
-    const r = await fetch('https://www.cisa.gov/sites/default/files/csv/known_exploited_vulnerabilities.csv');
+    const r = await trackedFetch('https://www.cisa.gov/sites/default/files/csv/known_exploited_vulnerabilities.csv');
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const text = await r.text();
     const lines = text.split('\n');
@@ -981,18 +1020,52 @@ function computeScore(row) {
   const vulns = (row.enrich.shodan?.vulns || []).length;
   if (vulns) sc += Math.min(15, vulns * 5);
   if ((row.enrich.dnsbl?.lists || []).some(l => l.verdict === 'listed')) sc += 25;
-  const tags = row.tags || [];
-  if (tags.some(t => t.t.startsWith('RES-PROXY'))) sc += 25;
-  if (tags.some(t => t.t.startsWith('PROXY PORTS'))) sc += 20;
-  if (tags.some(t => t.t === 'RESIDENTIAL rDNS')) sc += 10;
+  // score from raw signals, not tag label text (fragile if tag text changes)
+  const sig = row.signals || {};
+  if (sig.resProxy) sc += 25;
+  if (sig.proxyPorts) sc += 20;
+  if (sig.resRdns) sc += 10;
   if ((row.enrich.urlscan?.total || 0) >= 10) sc += 5;
   return Math.min(100, sc);
 }
 
 /* ---------------- helper: per-source timeout ---------------- */
-const withTimeout = (p, ms, label) =>
-  Promise.race([p, new Promise((_, rej) =>
-    setTimeout(() => rej(new Error(`${label} timed out after ${ms / 1000}s`)), ms))]);
+/* ---------------- helper: per-source timeout + abort ----------------
+   Each enrichment job runs under its own AbortController. trackedFetch()
+   attaches in-flight fetches to the job's signal (set while the job function
+   is invoked); withJobTimeout() aborts the controller on timeout, and the
+   Stop button aborts every live controller. */
+let currentSignal = null;
+const activeControllers = new Set();
+const trackedFetch = (url, opts = {}) =>
+  fetch(url, currentSignal ? { ...opts, signal: currentSignal } : opts);
+const withTimeout = (p, ms, label, controller) => {
+  let timer;
+  const timeout = new Promise((_, rej) => {
+    timer = setTimeout(() => {
+      controller?.abort();
+      rej(new Error(`${label} timed out after ${ms / 1000}s`));
+    }, ms);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+};
+const withJobTimeout = (fn, ms, label) => {
+  const c = new AbortController();
+  activeControllers.add(c);
+  const prev = currentSignal; currentSignal = c.signal;
+  let p;
+  try { p = fn(); } finally { currentSignal = prev; }
+  return withTimeout(p, ms, label, c).finally(() => activeControllers.delete(c));
+};
+// one retry on HTTP 429, honoring Retry-After when the server sends one
+async function fetchWith429(url, opts, label) {
+  const r = await trackedFetch(url, opts);
+  if (r.status !== 429) return r;
+  const wait = Math.min(10000, (parseInt(r.headers.get('Retry-After') || '2', 10) || 2) * 1000);
+  log('err', `${label} → 429 rate-limited, retrying in ${wait / 1000}s`);
+  await new Promise(res => setTimeout(res, wait));
+  return trackedFetch(url, opts);
+}
 const SRC_TIMEOUT = 12000;
 
 /* ---------------- enrichment: IPLogs VPN/proxy (keyless) ---------------- */
@@ -1000,7 +1073,7 @@ async function enrichIplogs(ip) {
   const ck = cacheGet('iplogs:' + ip);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`IPLogs ${ip}`, async () => {
-    const r = await fetch('https://iplogs.com/v1/check', {
+    const r = await trackedFetch('https://iplogs.com/v1/check', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ip }),
@@ -1025,7 +1098,7 @@ async function getTorExits() {
   const ck = cacheGet('tor:exits');
   if (ck) { _torExits = new Set(ck); return _torExits; }
   const list = await timed('Tor exit list', async () => {
-    const r = await fetch('https://check.torproject.org/torbulkexitlist');
+    const r = await trackedFetch('https://check.torproject.org/torbulkexitlist');
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const text = await r.text();
     return text.split('\n').map(l => l.trim()).filter(isIPv4);
@@ -1050,13 +1123,14 @@ function proxySignals(row) {
   const ptr = (row.enrich.ptr?.ptr || '').toLowerCase();
   const ports = row.enrich.shodan?.ports || [];
   const vendor = RESPROXY_VENDORS.find(v => org.includes(v));
-  if (vendor) tags.push({ t: 'RES-PROXY: ' + vendor.toUpperCase(), c: 'red' });
   const pp = ports.filter(p => PROXY_PORTS.includes(p));
+  const resRdns = RES_PTR.test(ptr);
+  if (vendor) tags.push({ t: 'RES-PROXY: ' + vendor.toUpperCase(), c: 'red' });
   if (pp.length) tags.push({ t: 'PROXY PORTS ' + pp.join(','), c: 'red' });
-  if (RES_PTR.test(ptr)) tags.push({ t: 'RESIDENTIAL rDNS', c: 'amber' });
+  if (resRdns) tags.push({ t: 'RESIDENTIAL rDNS', c: 'amber' });
   if (HOSTING_KW.some(k => org.includes(k))) tags.push({ t: 'HOSTING/DC', c: 'blue' });
   if (/mobile|wireless|cellular|\blte\b/.test(org)) tags.push({ t: 'MOBILE', c: 'blue' });
-  return tags;
+  return { tags, signals: { resProxy: !!vendor, proxyPorts: pp.length > 0, resRdns } };
 }
 function computeTags(row) {
   const tags = [];
@@ -1065,7 +1139,9 @@ function computeTags(row) {
   else if (il?.verdict === 'vpn_detected') tags.push({ t: 'VPN', c: 'red' });
   else if (il?.verdict === 'vpn_likely') tags.push({ t: 'VPN?', c: 'amber' });
   if (row.enrich.tor) tags.push({ t: 'TOR EXIT', c: 'red' });
-  tags.push(...proxySignals(row));
+  const ps = proxySignals(row);
+  row.signals = ps.signals;
+  tags.push(...ps.tags);
   const vulns = row.enrich.shodan?.vulns || [];
   if (vulns.length) tags.push({ t: `${vulns.length} CVE${vulns.length > 1 ? 's' : ''}`, c: 'amber' });
   const listed = (row.enrich.dnsbl?.lists || []).filter(l => l.verdict === 'listed');
@@ -1088,7 +1164,7 @@ async function enrichIndicator(item, onProgress) {
   const t0 = performance.now();
   const need = (id) => { try { return $('#' + id).checked; } catch { return false; } };
   const jobs = [];
-  const add = (key, fn) => jobs.push([key, () => withTimeout(fn(), SRC_TIMEOUT, key)]);
+  const add = (key, fn) => jobs.push([key, () => withJobTimeout(fn, SRC_TIMEOUT, key)]);
 
   const runJobs = async () => {
     const settled = await Promise.allSettled(jobs.splice(0).map(async ([key, fn]) => {
@@ -1165,6 +1241,7 @@ async function enrichIndicator(item, onProgress) {
       await runJobs();
       // ---- phase 2: resolved IP (all parallel) ----
       const rip = row.enrich.dns?.A?.[0] || '';
+      if ((row.enrich.dns?.A || []).length > 1) log('inf', `${row.hostname} has ${row.enrich.dns.A.length} A records — enriching ${rip} only`);
       if (rip && classifyIP(rip) === 'public') {
         row.ip = rip;
         ipJobs(rip);
@@ -1178,7 +1255,7 @@ async function enrichIndicator(item, onProgress) {
     const _vulns = row.enrich.shodan?.vulns || [];
     if (_vulns.length) {
       try {
-        const kev = await withTimeout(getKev(), SRC_TIMEOUT, 'kev');
+        const kev = await withJobTimeout(() => getKev(), SRC_TIMEOUT, 'kev');
         row.enrich.kev = _vulns.filter(v => kev.has(String(v).toUpperCase()));
       } catch { /* best-effort */ }
       onProgress();
@@ -1186,7 +1263,7 @@ async function enrichIndicator(item, onProgress) {
     // ---- tor exit check (shared cached list; failure degrades silently after first log) ----
     if (need('srcTor') && row.ip && isIPv4(row.ip)) {
       try {
-        const exits = await withTimeout(getTorExits(), SRC_TIMEOUT, 'tor');
+        const exits = await withJobTimeout(() => getTorExits(), SRC_TIMEOUT, 'tor');
         if (exits.has(row.ip)) row.enrich.tor = true;
       } catch (e) {
         if (!getTorExits._failed) { getTorExits._failed = true; log('err', `Tor exit list unavailable: ${e.message}`); }
@@ -1251,10 +1328,16 @@ function kv(label, value) {
   const v = Array.isArray(value) ? value.map(esc).join('<br>') : esc(value);
   return `<dt>${esc(label)}</dt><dd>${v}</dd>`;
 }
+// like kv(), but for trusted pre-escaped HTML fragments (links built from
+// esc()'d pieces). Never pass user/API-derived raw strings here.
+function kvHtml(label, html) {
+  if (!html) return '';
+  return `<dt>${esc(label)}</dt><dd>${html}</dd>`;
+}
 function detailHtml(r) {
   const g = r.enrich.geo, rd = r.enrich.rdap, dns = r.enrich.dns, ct = r.enrich.ct, bgp = r.enrich.bgp;
   const hashBox = r.type === 'hash' ? `<div class="detail-box"><h4>File hash (${r.hashType || 'unknown'})</h4><dl>
-      ${kv('Pivots', `<a href="https://www.virustotal.com/gui/file/${esc(r.indicator)}" target="_blank" rel="noopener noreferrer">VirusTotal</a> &middot;
+      ${kvHtml('Pivots', `<a href="https://www.virustotal.com/gui/file/${esc(r.indicator)}" target="_blank" rel="noopener noreferrer">VirusTotal</a> &middot;
         <a href="https://bazaar.abuse.ch/browse.php?search=${esc(r.indicator)}" target="_blank" rel="noopener noreferrer">MalwareBazaar</a> &middot;
         <a href="https://tria.ge/s?q=${esc(r.indicator)}" target="_blank" rel="noopener noreferrer">Triage</a>`)}
     </dl></div>` : '';
@@ -1302,7 +1385,7 @@ function detailHtml(r) {
       ${kv('ISP', r.enrich.shodan.isp)}
     </dl></div>` : ''}
     ${r.enrich.urlscan ? `<div class="detail-box"><h4>urlscan.io (${r.enrich.urlscan.total} total scans)</h4><dl>
-      ${(r.enrich.urlscan.scans || []).map(x => kv(x.time, `<a href="https://urlscan.io/result/${esc(x.id)}/" target="_blank" rel="noopener noreferrer">${esc(x.url.slice(0, 60))}</a>`)).join('') || kv('Note', 'no scans found')}
+      ${(r.enrich.urlscan.scans || []).map(x => kvHtml(x.time, `<a href="https://urlscan.io/result/${esc(x.id)}/" target="_blank" rel="noopener noreferrer">${esc(x.url.slice(0, 60))}</a>`)).join('') || kv('Note', 'no scans found')}
     </dl></div>` : ''}
     ${r.enrich.pdns ? `<div class="detail-box"><h4>Passive DNS (${r.enrich.pdns.count} records)</h4><dl>
       ${r.enrich.pdns.quota ? kv('Note', 'hackertarget daily quota exceeded — try again later') : kv('Recent', r.enrich.pdns.records)}
@@ -1467,6 +1550,7 @@ async function run() {
     return;
   }
   state.running = true; state.stopFlag = false; state.rows = [];
+  activeControllers.clear();
   state.expandedAll = false;
   $('#runBtn').disabled = true; $('#stopBtn').disabled = false;
   $('#statsCard').hidden = true;
@@ -1474,7 +1558,7 @@ async function run() {
   log('inf', `Starting enrichment of ${items.length} indicator(s): ${items.map(i => i.value).slice(0, 5).join(', ')}${items.length > 5 ? '…' : ''}`);
 
   let done = 0;
-  // count enrichment steps for progress: rough weight per indicator
+  // progress: one tick per finished indicator
   const total = items.length;
   const tick = () => {
     done++;
@@ -1482,7 +1566,7 @@ async function run() {
     $('#progText').textContent = `Enriching ${done}/${total}…`;
   };
   const t0 = performance.now();
-  state.rows = await mapLimit(items, 6, (it) => enrichIndicator(it, tick), () => {});
+  state.rows = await mapLimit(items, 6, (it) => enrichIndicator(it, () => {}), tick);
   if (state.stopFlag) log('err', 'Stopped by user — partial results shown');
   log('ok', `Done: ${state.rows.length} indicator(s) in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
   $('#prog').style.width = '100%';
@@ -1518,7 +1602,7 @@ function setTheme(t) {
 }
 function bind() {
   $('#runBtn').addEventListener('click', run);
-  $('#stopBtn').addEventListener('click', () => { state.stopFlag = true; });
+  $('#stopBtn').addEventListener('click', () => { state.stopFlag = true; activeControllers.forEach(c => c.abort()); });
   $('#extractBtn').addEventListener('click', extractToInput);
   $('#clearBtn').addEventListener('click', () => {
     $('#input').value = ''; state.rows = [];
@@ -1558,6 +1642,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setTheme(t || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
   } catch { setTheme('dark'); }
   bind();
+  pruneCache();
   renderRows();
   log('inf', 'Ready. Paste indicators and hit Lookup & Enrich (Ctrl+Enter).');
 });
