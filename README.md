@@ -98,6 +98,17 @@ indicators as leaving your machine (they go to the public sources above).
 
 ## Changelog
 
+- **v2.4 (Nov 15, 2026)** — Fixes from the Gemini code review: progress bar
+  counts finished indicators (was over-counting per source); hung fetches
+  now abort on timeout and on Stop (AbortController); hash/urlscan detail
+  links render as links instead of escaped text; IPv6 validation only
+  allows IPv4 in the last group, plus IPv4-mapped/documentation/multicast
+  classification; DoH no longer re-queries Google on empty answers and
+  records partial failures; Shodan 404 returns empty instead of failing;
+  one 429 retry (Retry-After) for ipapi.co/urlscan; localStorage prunes
+  expired entries and retries after quota errors; domains inside URL
+  paths are no longer double-counted; risk score keys off raw signals,
+  not tag text; table colspan and type filter fixed.
 - **Oct 12, 2026** — crt.sh retries once after 1s, then Cert Spotter fallback.
 - **v2.3** — CISA KEV cross-check, 0–100 risk score, hash indicators
   (MD5/SHA-1/SHA-256) with VT/MalwareBazaar/Triage pivots, ASN input via
