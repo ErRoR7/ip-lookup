@@ -3,6 +3,18 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
+<!--
+  Security protections a meta tag cannot express must be set as real HTTP
+  headers at the host: frame-ancestors 'none' (or X-Frame-Options: DENY),
+  X-Content-Type-Options: nosniff, Referrer-Policy, Strict-Transport-Security.
+  The meta CSP below covers the rest. Note: rdap.org 302-redirects to the
+  authoritative RDAP server, so connect-src also enumerates the five RIR RDAP
+  hosts and rdap.verisign.com (.com/.net). Domain RDAP for other TLDs
+  redirects to registry-run hosts that cannot be exhaustively enumerated in
+  a meta policy; those lookups need the header-level policy at a real host.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://ipwho.is https://ipapi.co https://rdap.org https://rdap.arin.net https://rdap.db.ripe.net https://rdap.apnic.net https://rdap.lacnic.net https://rdap.afrinic.net https://rdap.verisign.com https://cloudflare-dns.com https://dns.google https://crt.sh https://api.certspotter.com https://stat.ripe.net https://internetdb.shodan.io https://urlscan.io https://api.hackertarget.com https://www.cisa.gov https://iplogs.com https://check.torproject.org; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <meta name="description" content="IP / domain / URL lookup and enrichment for SOC analysts. Geo, RDAP, DNS, certificate transparency, BGP — no API keys.">
@@ -317,7 +329,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
             <h2>2. Debloat Windows</h2>
             <p><strong>Option 1 - For Existing Windows Installations:</strong><br>
             Win-Debloat-Tools: A set of scripts and tools to debloat and optimize Windows by removing unnecessary services, apps, and features.<br>
-            <a href="https://github.com/LeDragoX/Win-Debloat-Tools" target="_blank">Download Win-Debloat-Tools</a></p>
+            <a href="https://github.com/LeDragoX/Win-Debloat-Tools" target="_blank" rel="noopener noreferrer">Download Win-Debloat-Tools</a></p>
             
             <p><strong>Option 2 - For Fresh Windows Installations:</strong><br>
             UnattendedWinstall: Create custom Windows installation media that comes pre-debloated, eliminating the need for post-installation debloating tools.<br>
@@ -331,7 +343,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
                 <li>Enables Ultimate Performance power plan</li>
             </ul>
             <p><em>Note: Using UnattendedWinstall to create your Windows installation media means you won't need to use debloating tools after installation, as the system comes optimized from the start.</em></p>
-            <a href="https://github.com/memstechtips/UnattendedWinstall" target="_blank">Download UnattendedWinstall</a>
+            <a href="https://github.com/memstechtips/UnattendedWinstall" target="_blank" rel="noopener noreferrer">Download UnattendedWinstall</a>
 
             <h2>3. System Hardening</h2>
             <p><strong>Windows Hardening Tools:</strong></p>
@@ -346,7 +358,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
                         <li>Network security hardening</li>
                         <li>And many more security configurations</li>
                     </ul>
-                <a href="https://github.com/HotCakeX/Harden-Windows-Security" target="_blank">Get Harden-Windows-Security</a>
+                <a href="https://github.com/HotCakeX/Harden-Windows-Security" target="_blank" rel="noopener noreferrer">Get Harden-Windows-Security</a>
                 </li>
             </ul>
 
@@ -360,7 +372,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
                         <li>Firewall rules configuration</li>
                         <li>Security policies management</li>
                     </ul>
-                <a href="https://www.defenderui.com/Download/InstallDefenderUI.exe" target="_blank">Download DefenderUI</a>
+                <a href="https://www.defenderui.com/Download/InstallDefenderUI.exe" target="_blank" rel="noopener noreferrer">Download DefenderUI</a>
                 </li>
             </ul>
 
@@ -401,34 +413,34 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
             <p><strong>Browser Extensions:</strong></p>
             <ul>
                 <li>uBlock Origin: Powerful content blocker for browsers.<br>
-                <a href="https://ublockorigin.com/" target="_blank">Get uBlock Origin</a></li>
+                <a href="https://ublockorigin.com/" target="_blank" rel="noopener noreferrer">Get uBlock Origin</a></li>
                 
                 <li>AdGuard Browser Extension: Comprehensive ad blocking solution.<br>
-                <a href="https://adguard.com/en/adguard-browser-extension/overview.html" target="_blank">Get AdGuard Extension</a></li>
+                <a href="https://adguard.com/en/adguard-browser-extension/overview.html" target="_blank" rel="noopener noreferrer">Get AdGuard Extension</a></li>
             </ul>
 
             <h2>5. Patching & Remote Management</h2>
             <p><strong>Patching Solutions:</strong></p>
             <ul>
                 <li>0patch: A security patch management tool that applies patches for vulnerabilities before they are officially fixed by Microsoft.<br>
-                <a href="https://0patch.com/download.html" target="_blank">Download 0patch</a></li>
+                <a href="https://0patch.com/download.html" target="_blank" rel="noopener noreferrer">Download 0patch</a></li>
                 <li>PatchMyPC: Free updater for common third-party software. Supports silent installation and automatic updates for many popular applications.<br>
-                <a href="https://patchmypc.com/home-updater" target="_blank">Download PatchMyPC Home Updater</a></li>
+                <a href="https://patchmypc.com/home-updater" target="_blank" rel="noopener noreferrer">Download PatchMyPC Home Updater</a></li>
                 <li>UniGetUI: Free graphical interface that unifies Windows package managers (WinGet, Chocolatey, Scoop, Pip, and more) into one dashboard. Browse, install, update, and uninstall software across all of them at once — with bulk updates in a single click.<br>
-                <a href="https://github.com/marticliment/UniGetUI" target="_blank">Download UniGetUI</a></li>
+                <a href="https://github.com/marticliment/UniGetUI" target="_blank" rel="noopener noreferrer">Download UniGetUI</a></li>
             </ul>
 
             <p><strong>Remote Management:</strong></p>
             <ul>
                 <li>Pulseway: A remote monitoring and management tool with mobile apps and automated patch management.<br>
-                <a href="https://www.pulseway.com/download" target="_blank">Download Pulseway</a></li>
+                <a href="https://www.pulseway.com/download" target="_blank" rel="noopener noreferrer">Download Pulseway</a></li>
                 <li>Action1: Alternative remote management platform with patch management and software deployment capabilities.<br>
-                <a href="https://www.action1.com/download-rmm/" target="_blank">Download Action1</a></li>
+                <a href="https://www.action1.com/download-rmm/" target="_blank" rel="noopener noreferrer">Download Action1</a></li>
             </ul>
 
             <h2>6. Other Software via Ninite</h2>
             <p>Ninite is a great way to quickly install essential applications on a fresh Windows system:</p>
-            <p><a href="https://ninite.com/7zip-brave-chrome-discord-notepadplusplus-putty-steam-vlc-winscp-wiztree/ninite.exe" target="_blank">Download Ninite Installer</a></p>
+            <p><a href="https://ninite.com/7zip-brave-chrome-discord-notepadplusplus-putty-steam-vlc-winscp-wiztree/ninite.exe" target="_blank" rel="noopener noreferrer">Download Ninite Installer</a></p>
             
             <p><strong>Summary of Tools in the Ninite Installer:</strong></p>
             <ul>
@@ -1281,15 +1293,15 @@ async function enrichIndicator(item, onProgress) {
 
 /* ---------------- table rendering ---------------- */
 const INTEL = [
-  ['VirusTotal', ip => `https://www.virustotal.com/gui/ip-address/${ip}`],
-  ['AbuseIPDB', ip => `https://www.abuseipdb.com/check/${ip}`],
-  ['Shodan', ip => `https://www.shodan.io/host/${ip}`],
-  ['Censys', ip => `https://search.censys.io/hosts/${ip}`],
-  ['GreyNoise', ip => `https://viz.greynoise.io/ip/${ip}`],
-  ['OTX', ip => `https://otx.alienvault.com/indicator/ip/${ip}`],
+  ['VirusTotal', ip => `https://www.virustotal.com/gui/ip-address/${encodeURIComponent(ip)}`],
+  ['AbuseIPDB', ip => `https://www.abuseipdb.com/check/${encodeURIComponent(ip)}`],
+  ['Shodan', ip => `https://www.shodan.io/host/${encodeURIComponent(ip)}`],
+  ['Censys', ip => `https://search.censys.io/hosts/${encodeURIComponent(ip)}`],
+  ['GreyNoise', ip => `https://viz.greynoise.io/ip/${encodeURIComponent(ip)}`],
+  ['OTX', ip => `https://otx.alienvault.com/indicator/ip/${encodeURIComponent(ip)}`],
 ];
 const DINTEL = [
-  ['VirusTotal', d => `https://www.virustotal.com/gui/domain/${d}`],
+  ['VirusTotal', d => `https://www.virustotal.com/gui/domain/${encodeURIComponent(d)}`],
   ['urlscan', d => `https://urlscan.io/search/#domain%3A${encodeURIComponent(d)}`],
   ['crt.sh', d => `https://crt.sh/?q=%25.${encodeURIComponent(d)}`],
 ];
@@ -1337,9 +1349,9 @@ function kvHtml(label, html) {
 function detailHtml(r) {
   const g = r.enrich.geo, rd = r.enrich.rdap, dns = r.enrich.dns, ct = r.enrich.ct, bgp = r.enrich.bgp;
   const hashBox = r.type === 'hash' ? `<div class="detail-box"><h4>File hash (${r.hashType || 'unknown'})</h4><dl>
-      ${kvHtml('Pivots', `<a href="https://www.virustotal.com/gui/file/${esc(r.indicator)}" target="_blank" rel="noopener noreferrer">VirusTotal</a> &middot;
-        <a href="https://bazaar.abuse.ch/browse.php?search=${esc(r.indicator)}" target="_blank" rel="noopener noreferrer">MalwareBazaar</a> &middot;
-        <a href="https://tria.ge/s?q=${esc(r.indicator)}" target="_blank" rel="noopener noreferrer">Triage</a>`)}
+      ${kvHtml('Pivots', `<a href="https://www.virustotal.com/gui/file/${esc(encodeURIComponent(r.indicator))}" target="_blank" rel="noopener noreferrer">VirusTotal</a> &middot;
+        <a href="https://bazaar.abuse.ch/browse.php?search=${esc(encodeURIComponent(r.indicator))}" target="_blank" rel="noopener noreferrer">MalwareBazaar</a> &middot;
+        <a href="https://tria.ge/s?q=${esc(encodeURIComponent(r.indicator))}" target="_blank" rel="noopener noreferrer">Triage</a>`)}
     </dl></div>` : '';
   const asnBox = r.type === 'asn' && r.enrich.asnInfo ? `<div class="detail-box"><h4>ASN ${r.enrich.asnInfo._cached ? '(cached)' : ''}</h4><dl>
       ${kv('Holder', r.enrich.asnInfo.holder)}${kv('Announced', r.enrich.asnInfo.announced ? 'yes' : 'no')}
@@ -1385,7 +1397,7 @@ function detailHtml(r) {
       ${kv('ISP', r.enrich.shodan.isp)}
     </dl></div>` : ''}
     ${r.enrich.urlscan ? `<div class="detail-box"><h4>urlscan.io (${r.enrich.urlscan.total} total scans)</h4><dl>
-      ${(r.enrich.urlscan.scans || []).map(x => kvHtml(x.time, `<a href="https://urlscan.io/result/${esc(x.id)}/" target="_blank" rel="noopener noreferrer">${esc(x.url.slice(0, 60))}</a>`)).join('') || kv('Note', 'no scans found')}
+      ${(r.enrich.urlscan.scans || []).map(x => kvHtml(x.time, `<a href="https://urlscan.io/result/${esc(encodeURIComponent(x.id))}/" target="_blank" rel="noopener noreferrer">${esc(x.url.slice(0, 60))}</a>`)).join('') || kv('Note', 'no scans found')}
     </dl></div>` : ''}
     ${r.enrich.pdns ? `<div class="detail-box"><h4>Passive DNS (${r.enrich.pdns.count} records)</h4><dl>
       ${r.enrich.pdns.quota ? kv('Note', 'hackertarget daily quota exceeded — try again later') : kv('Recent', r.enrich.pdns.records)}
@@ -1490,7 +1502,10 @@ function renderStats() {
 /* ---------------- export ---------------- */
 const csvCell = (v) => {
   let s = String(v ?? '');
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  // Test the first non-whitespace character: some spreadsheet apps trim
+  // leading whitespace before deciding whether a cell is a formula.
+  const t = s.replace(/^[ \t\r\n]+/, '');
+  if (/^[=+\-@\t\r|%\n]/.test(t)) s = "'" + s;
   return `"${s.replace(/"/g, '""')}"`;
 };
 function download(name, mime, text) {
