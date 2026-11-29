@@ -169,7 +169,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
     <b>URLs</b> → host analysis plus the full enrichment of the host.
     Toggle Shodan, urlscan, passive DNS, DNSBL, and more per run.
     Accepts file hashes (MD5/SHA-1/SHA-256) and ASNs (AS15169) too.
-    Defanged indicators (<span class="mono">hxxp://</span>, <span class="mono">bad[.]example[.]com</span>) are refanged automatically.</p>
+    Defanged indicators (<span class="mono">hxxp://</span>, <span class="mono">bad[.]example[.]com</span>) are refanged automatically. <b>OpSec:</b> enrichment sends your indicators to third-party services (urlscan.io, Shodan, hackertarget, and others) — do not paste sensitive internal hostnames or URLs you would not want logged outside.</p>
     <label class="sr-only" for="input">Indicators</label>
     <textarea id="input" spellcheck="false" placeholder="8.8.8.8&#10;1.1.1.1&#10;&#10;example.com&#10;hxxps://bad[.]example[.]com/login?u=1&#10;&#10;Paste firewall / proxy / EDR log lines and hit Extract."></textarea>
     <div class="row tight">
@@ -182,6 +182,10 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
       <label class="chk"><input type="checkbox" id="optResolve" checked> Resolve domains</label>
     </div>
     <div class="row tight" id="srcRow" role="group" aria-label="Enrichment sources">
+      <span role="group" aria-label="Source presets"><span class="muted small">Presets:</span>
+      <button class="ghost small" type="button" data-preset="fast">Fast</button>
+      <button class="ghost small" type="button" data-preset="full">Full</button>
+      <button class="ghost small" type="button" data-preset="passive">Passive only</button></span>
       <label class="chk"><input type="checkbox" id="srcGeo" checked> Geo / ASN</label>
       <label class="chk"><input type="checkbox" id="srcRdap" checked> RDAP <span class="muted">(netblock, abuse contact)</span></label>
       <label class="chk"><input type="checkbox" id="srcDns" checked> DNS / reverse DNS</label>
@@ -218,6 +222,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
       <button class="small" id="expandBtn">Expand all</button>
       <button class="small" id="dlCsv">CSV</button>
       <button class="small" id="dlJson">JSON</button>
+      <button class="small" id="copyDefanged">Copy defanged</button>
     </div>
     <div class="table-wrap">
       <table aria-label="Enrichment results">
@@ -260,7 +265,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
                 <a href="https://threatfox.abuse.ch" target="_blank" rel="noopener noreferrer">ThreatFox</a>
                 <a href="https://viz.greynoise.io" target="_blank" rel="noopener noreferrer">GreyNoise Viz</a>
                 <a href="https://talosintelligence.com/" target="_blank" rel="noopener noreferrer">Talos</a>
-                <a href="https://www.threatminer.org" target="_blank" rel="noopener noreferrer">ThreatMner</a>
+                <a href="https://www.threatminer.org" target="_blank" rel="noopener noreferrer">ThreatMiner</a>
                 <a href="https://urlhaus.abuse.ch/" target="_blank" rel="noopener noreferrer">URLhaus</a>
             </div>
             <div class="footer-group">
@@ -432,7 +437,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
             
             <p><strong>Summary of Tools in the Ninite Installer:</strong></p>
             <ul>
-                <li>7zip: A file archiver for managing compressed files</li>
+                <li>7-Zip: A file archiver for managing compressed files</li>
                 <li>Brave: A privacy-focused web browser</li>
                 <li>Chrome: Another popular browser for web browsing</li>
                 <li>Discord: A communication tool for chat and voice</li>
@@ -1583,6 +1588,43 @@ function extractToInput() {
   log('inf', `Extracted ${items.length} indicator(s) from pasted text`);
 }
 
+/* ---------------- source presets + defanged copy ---------------- */
+const PRESETS = {
+  // fast: quick core lookups only (geo/ASN, RDAP, DNS / reverse DNS, BGP)
+  fast: ['srcGeo', 'srcRdap', 'srcDns', 'srcBgp'],
+  // full: every source on, including the slower DNSBL checks
+  full: ['srcGeo', 'srcRdap', 'srcDns', 'srcCt', 'srcBgp', 'srcShodan', 'srcUrlscan', 'srcPdns', 'srcDnsbl', 'srcIplogs', 'srcTor'],
+  // passive: third-party dataset lookups only — no live resolution of the
+  // indicator (DNS), no scanner search-index queries (urlscan), no DNSBL probes
+  passive: ['srcGeo', 'srcRdap', 'srcCt', 'srcBgp', 'srcShodan', 'srcPdns', 'srcIplogs', 'srcTor'],
+};
+function applyPreset(name) {
+  const boxes = $$('#srcRow input[type="checkbox"]');
+  const on = new Set(PRESETS[name] || []);
+  boxes.forEach(cb => { cb.checked = on.has(cb.id); });
+  log('inf', `Preset "${name}" applied — ${on.size} of ${boxes.length} sources on.`);
+}
+function defang(s) {
+  return String(s).trim()
+    .replace(/^https:\/\//i, 'hxxps://').replace(/^http:\/\//i, 'hxxp://')
+    .replace('@', '[@]')
+    .replace(/\./g, '[.]');
+}
+function copyDefanged(btn) {
+  const seen = new Set(), list = [];
+  state.rows.forEach(r => {
+    const v = (r.indicator || '').trim();
+    if (v && !seen.has(v)) { seen.add(v); list.push(defang(v)); }
+  });
+  if (!list.length) {
+    $('#progText').textContent = 'Nothing to copy yet — run a lookup first.';
+    log('inf', 'Copy defanged: no results yet.');
+    return;
+  }
+  copyText(list.join('\n'), btn);
+  log('ok', `Copied ${list.length} defanged indicator(s) to the clipboard.`);
+}
+
 /* ---------------- events / init ---------------- */
 function copyText(text, btn) {
   (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
@@ -1623,6 +1665,8 @@ function bind() {
   });
   $('#dlCsv').addEventListener('click', exportCsv);
   $('#dlJson').addEventListener('click', exportJson);
+  $('#copyDefanged').addEventListener('click', e => copyDefanged(e.currentTarget));
+  $$('#srcRow [data-preset]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
   $('#clearLog').addEventListener('click', () => { $('#log').innerHTML = ''; });
   $('#themeBtn').addEventListener('click', () =>
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
