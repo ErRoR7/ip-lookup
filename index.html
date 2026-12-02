@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="description" content="IP / domain / URL lookup and enrichment for SOC analysts. Geo, RDAP, DNS, certificate transparency, BGP — no API keys.">
 <title>IP Lookup — enrich</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%8D%3C/text%3E%3C/svg%3E">
@@ -470,7 +472,13 @@ function log(kind, msg) {
   const el = $('#log');
   const t = new Date().toLocaleTimeString('en-US', { hour12: false });
   const div = document.createElement('div');
-  div.innerHTML = `<span class="t">[${t}]</span> <span class="${kind}">${esc(msg)}</span>`;
+  const ts = document.createElement('span');
+  ts.className = 't';
+  ts.textContent = `[${t}] `;
+  const body = document.createElement('span');
+  body.className = (kind === 'ok' || kind === 'err' || kind === 'inf') ? kind : 'inf';
+  body.textContent = String(msg ?? '');
+  div.append(ts, body);
   el.appendChild(div);
   el.scrollTop = el.scrollHeight;
   while (el.children.length > 400) el.firstChild.remove();
@@ -498,8 +506,9 @@ function isIPv4(ip) {
 }
 const HEX16 = /^[0-9a-fA-F]{1,4}$/;
 function isIPv6(ip) {
+  if (typeof ip !== 'string' || ip.length > 64) return false;
   const addr = ip.split('%')[0];
-  if (!addr || addr.includes(':::') || /::.*::/.test(addr)) return false;
+  if (!addr || addr.length > 45 || addr.includes(':::') || /::.*::/.test(addr)) return false;
   // Only the final group may be IPv4-dotted (e.g. ::ffff:192.0.2.1); it counts as 2 groups.
   const count = (groups, lastMayBeV4) => {
     let n = 0;
@@ -546,6 +555,14 @@ function classifyIP(ip) {
   if (firstGroup >= 0xfe80 && firstGroup <= 0xfebf) return 'Link-local';
   if (firstGroup === 0x2001 && parseInt(g[1] || '0', 16) === 0x0db8) return 'Documentation (RFC 3849)';
   if (firstGroup >= 0xff00) return 'Multicast';
+  return 'public';
+}
+// Reserved / internal hostnames that must never be leaked to third-party APIs
+const INTERNAL_HOST_RE = /(?:^|\.)(?:localhost|local|internal|localdomain|home\.arpa|lan|corp|intranet|private|home|invalid|test|example)$/i;
+function classifyHost(host) {
+  const h = String(host || '').toLowerCase().replace(/\.$/, '');
+  if (!h) return 'Invalid hostname';
+  if (INTERNAL_HOST_RE.test(h)) return 'Internal / reserved hostname';
   return 'public';
 }
 
@@ -609,8 +626,14 @@ const cacheGet = (k) => {
   try {
     const raw = localStorage.getItem('iplookup:' + k);
     if (!raw) return null;
-    const { ts, data } = JSON.parse(raw);
-    if (Date.now() - ts > CACHE_TTL) { localStorage.removeItem('iplookup:' + k); return null; }
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') { localStorage.removeItem('iplookup:' + k); return null; }
+    const { ts, data } = parsed;
+    const now = Date.now();
+    if (typeof ts !== 'number' || !Number.isFinite(ts) || now - ts > CACHE_TTL || ts > now + 60000 || data === undefined) {
+      localStorage.removeItem('iplookup:' + k);
+      return null;
+    }
     return data;
   } catch { return null; }
 };
@@ -691,21 +714,21 @@ function vcardProp(entity, prop) {
 }
 function parseRdap(j) {
   const out = { handle: j.handle || '', name: j.name || '', country: j.country || '' };
-  if (j.cidr0_cidrs?.length)
+  if (Array.isArray(j.cidr0_cidrs) && j.cidr0_cidrs.length)
     out.netblock = j.cidr0_cidrs.map(c => `${c.v4prefix || c.v6prefix}/${c.length}`).join(', ');
   else if (j.startAddress)
     out.netblock = `${j.startAddress} – ${j.endAddress}`;
-  for (const e of j.entities || []) {
-    const roles = e.roles || [];
+  for (const e of Array.isArray(j.entities) ? j.entities : []) {
+    const roles = Array.isArray(e.roles) ? e.roles : [];
     if (roles.includes('abuse') && !out.abuseEmail) {
       out.abuseEmail = vcardProp(e, 'email');
       out.abuseTel = vcardProp(e, 'tel');
     }
     if (roles.includes('registrant') && !out.registrant) out.registrant = vcardProp(e, 'fn');
   }
-  for (const ev of j.events || []) {
-    if (ev.eventAction === 'registration' && ev.eventDate) out.created = ev.eventDate.slice(0, 10);
-    if (ev.eventAction === 'last changed' && ev.eventDate) out.updated = ev.eventDate.slice(0, 10);
+  for (const ev of Array.isArray(j.events) ? j.events : []) {
+    if (ev.eventAction === 'registration' && ev.eventDate) out.created = String(ev.eventDate).slice(0, 10);
+    if (ev.eventAction === 'last changed' && ev.eventDate) out.updated = String(ev.eventDate).slice(0, 10);
   }
   return out;
 }
@@ -785,14 +808,15 @@ async function enrichCt(domain, signal) {
         const r = await trackedFetch(`https://crt.sh/?q=%25.${encodeURIComponent(domain)}&output=json`, {}, signal);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const arr = await r.json();
+        if (!Array.isArray(arr)) throw new Error('unexpected CT response');
         const seen = new Set(), certs = [];
-        const sorted = [...arr].sort((a, b) => new Date(b.not_before) - new Date(a.not_before));
+        const sorted = [...arr].sort((a, b) => String(b.not_before || '').localeCompare(String(a.not_before || '')));
         for (const c of sorted) {
-          const cn = c.common_name || '';
+          const cn = String(c.common_name || '');
           if (seen.has(cn)) continue;
           seen.add(cn);
-          const issuer = (c.issuer_name || '').split('O=').pop()?.split(',')[0] || c.issuer_name || '';
-          certs.push({ cn, issuer, from: (c.not_before || '').slice(0, 10), to: (c.not_after || '').slice(0, 10) });
+          const issuer = String(c.issuer_name || '').split('O=').pop()?.split(',')[0] || String(c.issuer_name || '');
+          certs.push({ cn, issuer, from: String(c.not_before || '').slice(0, 10), to: String(c.not_after || '').slice(0, 10) });
           if (certs.length >= 8) break;
         }
         return { via: 'crt.sh', count: arr.length, certs };
@@ -802,15 +826,16 @@ async function enrichCt(domain, signal) {
       const r = await trackedFetch(`https://api.certspotter.com/v1/issuances?domain=${encodeURIComponent(domain)}&include_subdomains=true&expand=dns_names`, {}, signal);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const arr = await r.json();
+      if (!Array.isArray(arr)) throw new Error('unexpected CT response');
       const seen = new Set(), certs = [];
-      const sorted = [...arr].sort((a, b) => new Date(b.not_before) - new Date(a.not_before));
+      const sorted = [...arr].sort((a, b) => String(b.not_before || '').localeCompare(String(a.not_before || '')));
       for (const c of sorted) {
-        const names = c.dns_names || [];
-        const cn = names[0] || '';
+        const names = Array.isArray(c.dns_names) ? c.dns_names : [];
+        const cn = String(names[0] || '');
         if (!cn || seen.has(cn)) continue;
         seen.add(cn);
         const issuer = `Cert Spotter${names.length > 1 ? ` (+${names.length - 1} SANs)` : ''}`;
-        certs.push({ cn, issuer, from: (c.not_before || '').slice(0, 10), to: (c.not_after || '').slice(0, 10) });
+        certs.push({ cn, issuer, from: String(c.not_before || '').slice(0, 10), to: String(c.not_after || '').slice(0, 10) });
         if (certs.length >= 8) break;
       }
       return { via: 'certspotter', count: arr.length, certs };
@@ -871,19 +896,21 @@ async function enrichShodan(ip, signal) {
 async function enrichUrlscan(indicator, type, signal) {
   const ck = cacheGet('urlscan:' + indicator);
   if (ck) return { ...ck, _cached: true };
-  const q = type === 'url' ? `page.url:"${indicator.replace(/"/g, '')}"`
-    : type === 'domain' ? `domain:${indicator}`
-    : indicator.includes(':') ? `ip:"${indicator}"` : `ip:${indicator}`;
+  const safeVal = String(indicator).replace(/[\\"]/g, '');
+  const q = type === 'url' ? `page.url:"${safeVal}"`
+    : type === 'domain' ? `domain:"${safeVal}"`
+    : safeVal.includes(':') ? `ip:"${safeVal}"` : `ip:${safeVal}`;
   const data = await timed(`urlscan ${indicator}`, async () => {
     const r = await fetchWith429(`https://urlscan.io/api/v1/search/?size=5&q=${encodeURIComponent(q)}`, {}, 'urlscan.io', signal);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
+    const results = Array.isArray(j.results) ? j.results : [];
     return {
-      total: j.total || 0,
-      scans: (j.results || []).map(x => ({
-        time: ((x.task && x.task.time) || '').slice(0, 10),
-        url: (x.task && x.task.url) || '',
-        id: x._id || '',
+      total: Number(j.total) || 0,
+      scans: results.map(x => ({
+        time: String((x.task && x.task.time) || '').slice(0, 10),
+        url: String((x.task && x.task.url) || ''),
+        id: String(x._id || ''),
       })),
     };
   });
@@ -1048,7 +1075,7 @@ function computeScore(row) {
    the controller on timeout, and the Stop button aborts every live controller. */
 const activeControllers = new Set();
 const trackedFetch = (url, opts = {}, signal = null) =>
-  fetch(url, signal ? { ...opts, signal } : opts);
+  fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', ...opts, ...(signal ? { signal } : {}) });
 const withTimeout = (p, ms, label, controller) => {
   let timer;
   const timeout = new Promise((_, rej) => {
@@ -1234,8 +1261,12 @@ async function enrichIndicator(item, onProgress) {
         params: [...u.searchParams.keys()].length,
       };
       const hostIsIp = isIP(row.hostname);
-      if (need('srcUrlscan') && (!hostIsIp || classifyIP(row.hostname) === 'public')) {
-        add('urlscan', (s) => enrichUrlscan(item.value, 'url', s));
+      const hostPublic = hostIsIp ? classifyIP(row.hostname) === 'public' : classifyHost(row.hostname) === 'public';
+      if (need('srcUrlscan') && hostPublic) {
+        const cleanUrl = new URL(u.href);
+        cleanUrl.username = '';
+        cleanUrl.password = '';
+        add('urlscan', (s) => enrichUrlscan(cleanUrl.href, 'url', s));
       }
       item = hostIsIp
         ? { type: 'ip', value: row.hostname }
@@ -1256,6 +1287,13 @@ async function enrichIndicator(item, onProgress) {
     } else {
       // ---- phase 1: domain-level (all parallel) ----
       row.hostname = item.value;
+      const hostCls = classifyHost(row.hostname);
+      if (hostCls !== 'public') {
+        row.special = hostCls;
+        row.score = 0;
+        row.ms = Math.round(performance.now() - t0);
+        return row;
+      }
       if (need('srcDns') || need('optResolve')) add('dns', (s) => enrichDns(row.hostname, s));
       if (need('srcCt')) add('ct', (s) => enrichCt(row.hostname, s));
       if (need('srcRdap')) add('rdapDom', (s) => enrichDomainRdap(row.hostname, s));
@@ -1405,32 +1443,32 @@ function detailHtml(r) {
       ${kv('A', dns?.A)}${kv('AAAA', dns?.AAAA)}${kv('MX', dns?.MX)}
       ${kv('NS', dns?.NS)}${kv('TXT', dns?.TXT)}
     </dl></div>` : ''}
-    ${ct ? `<div class="detail-box"><h4>Certificate transparency (${ct.count} certs${ct.via && ct.via !== 'crt.sh' ? ' via ' + esc(ct.via) : ''})</h4><dl>
-      ${ct.certs.map(c => kv(c.cn, `${c.issuer} · ${c.from} → ${c.to}`)).join('') || kv('Note', 'no certificates found')}
+    ${ct ? `<div class="detail-box"><h4>Certificate transparency (${Number(ct.count) || 0} certs${ct.via && ct.via !== 'crt.sh' ? ' via ' + esc(ct.via) : ''})</h4><dl>
+      ${(Array.isArray(ct.certs) ? ct.certs : []).map(c => kv(c.cn, `${c.issuer} · ${c.from} → ${c.to}`)).join('') || kv('Note', 'no certificates found')}
     </dl></div>` : ''}
     ${bgp ? `<div class="detail-box"><h4>BGP / ASN (RIPEstat) ${bgp._cached ? '(cached)' : ''}</h4><dl>
-      ${kv('ASN', (bgp.asns || []).map(a => 'AS' + a))}${kv('Covering prefix', bgp.prefix)}
-      ${kv('Announced', (bgp.prefixes || []).concat(bgp.prefixTotal > 10 ? [`… +${bgp.prefixTotal - 10} more`] : []))}
+      ${kv('ASN', (Array.isArray(bgp.asns) ? bgp.asns : []).map(a => 'AS' + a))}${kv('Covering prefix', bgp.prefix)}
+      ${kv('Announced', (Array.isArray(bgp.prefixes) ? bgp.prefixes : []).concat(bgp.prefixTotal > 10 ? [`… +${bgp.prefixTotal - 10} more`] : []))}
     </dl></div>` : ''}
     ${r.urlParts ? `<div class="detail-box"><h4>URL analysis</h4><dl>
       ${kv('Scheme', r.urlParts.scheme)}${kv('Host', r.urlParts.host)}${kv('Port', r.urlParts.port)}
       ${kv('Path', r.urlParts.path)}${kv('Query params', r.urlParts.params)}
     </dl></div>` : ''}
     ${r.enrich.shodan ? `<div class="detail-box"><h4>Shodan InternetDB ${r.enrich.shodan._cached ? '(cached)' : ''}</h4><dl>
-      ${kv('Open ports', (r.enrich.shodan.ports || []).join(', '))}
+      ${kv('Open ports', (Array.isArray(r.enrich.shodan.ports) ? r.enrich.shodan.ports : []).join(', '))}
       ${kv('CVEs', r.enrich.shodan.vulns)}
       ${kv('Hostnames', r.enrich.shodan.hostnames)}
       ${kv('Tags', r.enrich.shodan.tags)}
       ${kv('ISP', r.enrich.shodan.isp)}
     </dl></div>` : ''}
-    ${r.enrich.urlscan ? `<div class="detail-box"><h4>urlscan.io (${r.enrich.urlscan.total} total scans)</h4><dl>
-      ${(r.enrich.urlscan.scans || []).map(x => kvHtml(x.time, `<a href="https://urlscan.io/result/${encodeURIComponent(x.id)}/" target="_blank" rel="noopener noreferrer">${esc(x.url.slice(0, 60))}</a>`)).join('') || kv('Note', 'no scans found')}
+    ${r.enrich.urlscan ? `<div class="detail-box"><h4>urlscan.io (${Number(r.enrich.urlscan.total) || 0} total scans)</h4><dl>
+      ${(Array.isArray(r.enrich.urlscan.scans) ? r.enrich.urlscan.scans : []).map(x => kvHtml(x.time, `<a href="https://urlscan.io/result/${esc(encodeURIComponent(x.id || ''))}/" target="_blank" rel="noopener noreferrer">${esc(String(x.url || '').slice(0, 60))}</a>`)).join('') || kv('Note', 'no scans found')}
     </dl></div>` : ''}
-    ${r.enrich.pdns ? `<div class="detail-box"><h4>Passive DNS (${r.enrich.pdns.count} records)</h4><dl>
+    ${r.enrich.pdns ? `<div class="detail-box"><h4>Passive DNS (${Number(r.enrich.pdns.count) || 0} records)</h4><dl>
       ${r.enrich.pdns.quota ? kv('Note', 'hackertarget daily quota exceeded — try again later') : kv('Recent', r.enrich.pdns.records)}
     </dl></div>` : ''}
     ${r.enrich.dnsbl ? `<div class="detail-box"><h4>DNSBL</h4><dl>
-      ${(r.enrich.dnsbl.lists || []).map(l => kv(l.name, l.verdict === 'listed' ? '⚠ LISTED' : l.verdict)).join('') || kv('Note', r.enrich.dnsbl.skipped || '')}
+      ${(Array.isArray(r.enrich.dnsbl.lists) ? r.enrich.dnsbl.lists : []).map(l => kv(l.name, l.verdict === 'listed' ? '⚠ LISTED' : l.verdict)).join('') || kv('Note', r.enrich.dnsbl.skipped || '')}
     </dl></div>` : ''}
     ${r.enrich.rdapDom ? `<div class="detail-box"><h4>Domain RDAP ${r.enrich.rdapDom._cached ? '(cached)' : ''}</h4><dl>
       ${kv('Registrar', r.enrich.rdapDom.registrar)}${kv('Created', r.enrich.rdapDom.created)}
@@ -1445,7 +1483,7 @@ function detailHtml(r) {
     ${r.errors.length ? `<div class="detail-box"><h4>Errors</h4><dl>${kv('Failed', r.errors)}</dl></div>` : ''}
     <div class="detail-box"><h4>Pivots</h4><div class="pivots">${pivots}</div>
       <div style="margin-top:8px"><button class="copy-btn" data-copy="${esc(r.indicator)}">Copy indicator</button>
-      <span class="muted small">enriched in ${r.ms}ms</span></div>
+      <span class="muted small">enriched in ${Number(r.ms) || 0}ms</span></div>
     </div>
   </div>`;
 }
@@ -1471,9 +1509,9 @@ function renderRows() {
     tb.innerHTML = rows.map((r, i) => `
       <tr data-i="${i}">
         <td><button class="expander" data-exp="${i}" aria-label="Expand details" aria-expanded="${r._open ? 'true' : 'false'}">${r._open ? '▾' : '▸'}</button></td>
-        <td class="mono"><span class="type-${r.type}">${r.type}</span>${esc(r.indicator)}
+        <td class="mono"><span class="type-${esc(r.type)}">${esc(r.type)}</span>${esc(r.indicator)}
           ${r.special ? `<div class="muted small">${esc(r.special)} — enrichment skipped</div>` : ''}
-          ${(r.tags || []).length ? `<div>${r.tags.map(t => `<span class="tag ${t.c}">${esc(t.t)}</span>`).join('')}</div>` : ''}</td>
+          ${(r.tags || []).length ? `<div>${r.tags.map(t => `<span class="tag ${esc(t.c)}">${esc(t.t)}</span>`).join('')}</div>` : ''}</td>
         <td>${(() => { const sc = r.score || 0;
           const cls = sc >= 50 ? 'r-red' : sc >= 25 ? 'r-amber' : sc > 0 ? 'r-blue' : 'r-none';
           return `<span class="risk ${cls}">${sc}</span>`; })()}</td>
@@ -1531,7 +1569,7 @@ function renderStats() {
 /* ---------------- export ---------------- */
 const csvCell = (v) => {
   let s = String(v ?? '');
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  if (/^[=+\-@\t\r\n]|^\s+[=+\-@]/.test(s)) s = "'" + s;
   return `"${s.replace(/"/g, '""')}"`;
 };
 function download(name, mime, text) {
@@ -1698,14 +1736,16 @@ function copyText(text, btn) {
     });
 }
 function setTheme(t) {
-  document.documentElement.dataset.theme = t;
-  try { localStorage.setItem('iplookup:theme', t); } catch { /* ignore */ }
+  const safe = t === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = safe;
+  try { localStorage.setItem('iplookup:theme', safe); } catch { /* ignore */ }
 }
 function bind() {
   $('#runBtn').addEventListener('click', run);
   $('#stopBtn').addEventListener('click', () => { state.stopFlag = true; activeControllers.forEach(c => c.abort()); });
   $('#extractBtn').addEventListener('click', extractToInput);
   $('#clearBtn').addEventListener('click', () => {
+    if (state.running) { state.stopFlag = true; activeControllers.forEach(c => c.abort()); }
     $('#input').value = ''; state.rows = [];
     state.expandedAll = false; $('#expandBtn').textContent = 'Expand all';
     $('#prog').style.width = '0'; $('#progText').textContent = 'Idle.';
@@ -1727,7 +1767,7 @@ function bind() {
   $('#dlJson').addEventListener('click', exportJson);
   $('#copyDefanged').addEventListener('click', e => copyDefanged(e.currentTarget));
   $$('#srcRow [data-preset]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
-  $('#clearLog').addEventListener('click', () => { $('#log').innerHTML = ''; });
+  $('#clearLog').addEventListener('click', () => { $('#log').textContent = ''; });
   $('#themeBtn').addEventListener('click', () =>
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
   const dlg = $('#toolsDialog');
