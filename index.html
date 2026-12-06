@@ -4,11 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#2b2622">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src https:; base-uri 'none'; form-action 'none'; object-src 'none'">
-<meta name="description" content="IP / domain / URL lookup and enrichment for SOC analysts. Geo, RDAP, DNS, certificate transparency, BGP — no API keys.">
+<meta name="description" content="Bulk IP, domain, URL, hash, and ASN lookup & enrichment for SOC analysts. Geo, RDAP, DNS, certificate transparency, BGP, Shodan, CISA KEV — zero API keys.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="IP Lookup — SOC Bulk Enrichment">
+<meta property="og:description" content="Browser-direct bulk IP, domain, URL, hash, and ASN enrichment with risk scoring and zero API keys.">
 <title>IP Lookup — enrich</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%8D%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%232b2622'/%3E%3Ccircle cx='28' cy='28' r='13' fill='none' stroke='%23f7f5f0' stroke-width='5'/%3E%3Cline x1='38' y1='38' x2='50' y2='50' stroke='%233ecf8e' stroke-width='5.5' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=DM+Mono&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
@@ -20,6 +24,8 @@
   --ok:#3ecf8e; --warn:#f2c14e; --bad:#ff6b6b; --purple:#b48cff;
   --mono:"DM Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
   color-scheme:dark;
+  scrollbar-color:var(--line) var(--bg3);
+  scrollbar-width:thin;
 }
 [data-theme="light"]{
   --bg:#f7f5f0; --bg2:#fffdf8; --bg3:#efe9e0; --line:#ddd5c8;
@@ -29,18 +35,19 @@
   color-scheme:light;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 header{
-  display:flex;align-items:center;gap:12px;padding:10px 16px;
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 16px;
   background:var(--bg);
   border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30;
 }
-header h1{font-size:14px;margin:0;letter-spacing:0;font-weight:500;font-family:var(--mono)}
+header h1{font-size:14px;margin:0;letter-spacing:0;font-weight:500;font-family:var(--mono);white-space:nowrap}
 header h1 span{color:var(--muted);font-family:"Instrument Serif",Georgia,serif;font-style:italic;font-size:15px}
+.header-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .badge{font-size:11px;color:var(--muted);border:1px solid var(--line);padding:2px 8px;border-radius:2px;white-space:nowrap}
 .spacer{flex:1}
 button,select,input{font:inherit;font-size:13px;color:var(--fg);background:var(--bg3);border:1px solid var(--line);border-radius:3px;padding:7px 12px;outline:none}
-button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible,th[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible,th[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button{cursor:pointer;transition:border-color .12s,color .12s,filter .12s}
 button:hover{border-color:var(--accent);color:var(--fg)}
 [data-theme="light"] button:hover{color:var(--fg)}
@@ -50,10 +57,11 @@ button.ghost{background:transparent}
 button:disabled{opacity:.45;cursor:not-allowed}
 button.small,select.small{padding:5px 9px;font-size:12px}
 textarea{
-  width:100%;min-height:130px;resize:vertical;font-family:var(--mono);font-size:12.5px;line-height:1.55;
+  width:100%;min-height:96px;resize:vertical;font-family:var(--mono);font-size:12.5px;line-height:1.55;
   color:var(--fg);background:var(--bg3);border:1px solid var(--line);border-radius:3px;padding:10px 12px;outline:none;
 }
 textarea:focus{border-color:var(--accent)}
+textarea.drag-over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--bg3))}
 main{padding:16px;max-width:1560px;margin:0 auto}
 .card{background:var(--bg2);border:1px solid var(--line);border-radius:4px;padding:14px 16px;margin-bottom:14px}
 .card h3{margin:0 0 10px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:500;font-family:var(--mono)}
@@ -71,11 +79,14 @@ label.chk b{color:var(--fg)}
 .muted{color:var(--muted)}
 .small{font-size:12px}
 #progText{margin-top:6px}
-.stat{background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:8px 14px;min-width:96px}
-.stat b{display:block;font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums}
-.stat span{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.stat{background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:8px 14px;min-width:96px;text-align:left}
+.stat b{display:block;font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--fg)}
+.stat span{display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
 .stat.ok b{color:var(--ok)} .stat.warn b{color:var(--warn)} .stat.bad b{color:var(--bad)}
-.table-wrap{overflow-x:auto;overflow-y:auto;max-height:70vh;border:1px solid var(--line);border-radius:4px}
+.stat.clickable{cursor:pointer;transition:border-color .12s,background .12s}
+.stat.clickable:hover{border-color:var(--accent)}
+.stat.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--bg3))}
+.table-wrap{overflow-x:auto;overflow-y:auto;max-height:70vh;border:1px solid var(--line);border-radius:4px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 table{width:100%;border-collapse:collapse;font-size:12.8px;min-width:980px}
 thead th{
   text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-family:var(--mono);font-weight:400;
@@ -124,7 +135,7 @@ td.mono,.mono{font-family:var(--mono);font-size:12px}
 .pivots a:hover{border-color:var(--accent)}
 #log{
   font-family:var(--mono);font-size:11.8px;line-height:1.7;max-height:260px;overflow-y:auto;
-  background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px;
+  background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px;overscroll-behavior:contain;
 }
 #log .t{color:var(--muted)}
 #log .ok{color:var(--ok)} #log .err{color:var(--bad)} #log .inf{color:var(--accent)}
@@ -135,16 +146,16 @@ td.mono,.mono{font-family:var(--mono);font-size:12px}
 .tag.amber{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)}
 .tag.blue{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
 .tag.purple{color:var(--purple);border-color:color-mix(in srgb,var(--purple) 55%,transparent);background:color-mix(in srgb,var(--purple) 8%,transparent)}
-.copy-btn{background:none;border:1px solid var(--line);border-radius:3px;color:var(--muted);font-size:11px;padding:3px 9px;margin-left:8px}
+.copy-btn{background:none;border:1px solid var(--line);border-radius:3px;color:var(--muted);font-size:11px;padding:3px 9px;margin-right:8px}
 .copy-btn:hover{color:var(--fg);border-color:var(--accent)}
-footer.site{margin-top:26px}
+footer.site{margin-top:14px}
 .footer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;background:var(--bg2);border:1px solid var(--line);border-radius:4px;padding:20px}
 .footer-grid h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--fg);font-family:var(--mono);font-weight:500}
 .footer-grid a{display:block;color:var(--muted);text-decoration:none;padding:2px 0;font-size:12.5px}
 .footer-grid a:hover{color:var(--fg)}
 dialog{border:1px solid var(--line);background:var(--bg2);color:var(--fg);border-radius:4px;padding:0;max-width:840px;width:93vw;max-height:88vh}
 dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
-.dialog-body{padding:22px;overflow-y:auto;max-height:88vh}
+.dialog-body{padding:22px;overflow-y:auto;max-height:88vh;overscroll-behavior:contain}
 .dialog-body h2{color:var(--fg);font-size:16px;margin:22px 0 8px;font-weight:500}
 .dialog-body h2:first-of-type{margin-top:0}
 .dialog-body a{color:var(--accent)}
@@ -155,8 +166,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
 .hidden-corner{position:fixed;bottom:6px;right:10px;color:color-mix(in srgb,var(--muted) 35%,transparent);font-size:20px;background:none;border:none;cursor:pointer;z-index:50}
 .hidden-corner:hover{color:var(--muted)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-textarea{min-height:96px}
-textarea.drag-over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--bg3))}
+#filter{flex:1 1 240px;min-width:0;max-width:360px}
 .input-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .input-head h3{margin:0}
 details.drawer{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
@@ -170,9 +180,6 @@ details.drawer>summary::before{content:"▸";font-size:12px;color:var(--muted);t
 details.drawer[open]>summary::before{content:"▾"}
 details.drawer>summary:hover{color:var(--fg)}
 details.drawer .drawer-body{margin-top:10px}
-.stat.clickable{cursor:pointer;transition:border-color .12s,background .12s}
-.stat.clickable:hover{border-color:var(--accent)}
-.stat.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--bg3))}
 .history-item{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:9px 11px;border:1px solid var(--line);border-radius:3px;background:var(--bg3);margin-bottom:8px;flex-wrap:wrap}
 .history-meta{font-size:11.5px;color:var(--muted);font-family:var(--mono)}
 .history-preview{font-size:12px;font-family:var(--mono);color:var(--fg);margin-top:2px;word-break:break-all}
@@ -180,11 +187,28 @@ details.drawer .drawer-body{margin-top:10px}
 .help-table th,.help-table td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
 .help-table th{color:var(--muted);font-family:var(--mono);font-size:11px;text-transform:uppercase;background:var(--bg3)}
 @media(max-width:760px){
+  header{padding:8px 10px;gap:6px 8px}
+  header .spacer{display:none}
+  .header-actions{width:100%;justify-content:flex-end}
   main{padding:10px}
+  .card{padding:12px}
   .row .spacer{display:none}
+  .stat{min-width:76px;padding:7px 10px;flex:1 1 auto}
+  #filter{max-width:none}
   table{min-width:760px}
 }
+@media(max-width:520px){
+  header .badge{display:none}
+}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms !important}}
+@media print{
+  header,.card:first-of-type,#logDetails,footer.site,.hidden-corner,.row:has(#filter),button.expander{display:none !important}
+  body{background:#fff;color:#111}
+  .card{border:none;padding:0;background:#fff}
+  .table-wrap{max-height:none;overflow:visible;border:none}
+  table{min-width:0;font-size:10pt}
+  thead th{position:static;background:#eee;color:#111}
+}
 </style>
 </head>
 <body>
@@ -192,10 +216,12 @@ details.drawer .drawer-body{margin-top:10px}
   <h1>🔍 IP LOOKUP <span>/ enrich</span></h1>
   <span class="badge">no API keys</span>
   <span class="spacer"></span>
-  <button class="ghost small" id="historyBtn" title="Recent lookup batches">History</button>
-  <button class="ghost small" id="clearCacheBtn" title="Clear 24h enrichment cache">Cache (0)</button>
-  <button class="ghost small" id="helpBtn" title="Supported formats, risk weights & SIEM pivots">? Help</button>
-  <button class="ghost small" id="themeBtn" title="Toggle theme">◐ Theme</button>
+  <div class="header-actions">
+    <button type="button" class="ghost small" id="historyBtn" title="Recent lookup batches">History</button>
+    <button type="button" class="ghost small" id="clearCacheBtn" title="Clear 24h enrichment cache">Cache (0)</button>
+    <button type="button" class="ghost small" id="helpBtn" title="Supported formats, risk weights &amp; SIEM pivots">? Help</button>
+    <button type="button" class="ghost small" id="themeBtn" title="Toggle theme" aria-pressed="false">◐ Theme</button>
+  </div>
 </header>
 
 <main>
@@ -208,10 +234,10 @@ details.drawer .drawer-body{margin-top:10px}
     <label class="sr-only" for="input">Indicators</label>
     <textarea id="input" spellcheck="false" placeholder="8.8.8.8&#10;1.1.1.1&#10;example.com&#10;hxxps://bad[.]example[.]com/login?u=1&#10;Paste firewall / proxy / EDR logs or drop a .log / .txt / .csv file here."></textarea>
     <div class="row tight">
-      <button class="primary" id="runBtn">▶ Lookup &amp; Enrich <span class="small muted" style="color:inherit;opacity:.75">(Ctrl+Enter)</span></button>
-      <button id="extractBtn" title="Pull indicators out of pasted log text">Extract indicators</button>
-      <button id="stopBtn" disabled>■ Stop</button>
-      <button class="ghost" id="clearBtn">Clear</button>
+      <button type="button" class="primary" id="runBtn">▶ Lookup &amp; Enrich <span class="small muted" style="color:inherit;opacity:.75">(Ctrl+Enter)</span></button>
+      <button type="button" id="extractBtn" title="Pull indicators out of pasted log text">Extract indicators</button>
+      <button type="button" id="stopBtn" disabled>■ Stop</button>
+      <button type="button" class="ghost" id="clearBtn">Clear</button>
       <span class="spacer"></span>
       <label class="chk"><input type="checkbox" id="optRefang" checked> Auto-refang</label>
       <label class="chk"><input type="checkbox" id="optResolve" checked> Resolve domains</label>
@@ -245,12 +271,12 @@ details.drawer .drawer-body{margin-top:10px}
   </div>
 
   <div class="card" id="statsCard" hidden>
-    <div class="row" id="stats"></div>
+    <div class="row" id="stats" role="group" aria-label="Summary filters"></div>
   </div>
 
   <div class="card">
     <div class="row" style="margin-bottom:10px">
-      <input id="filter" placeholder="Filter indicator, org, ASN, country, tag…" style="min-width:250px" aria-label="Filter results">
+      <input type="search" id="filter" placeholder="Filter indicator, org, ASN, country, tag…  (/)" aria-label="Filter results">
       <select id="typeFilter" aria-label="Type filter">
         <option value="">All types</option>
         <option value="ip">IPs only</option>
@@ -262,11 +288,11 @@ details.drawer .drawer-body{margin-top:10px}
       <label class="chk"><input type="checkbox" id="highRiskOnly"> High risk (≥50)</label>
       <label class="chk"><input type="checkbox" id="hideSpecial"> Hide special-use</label>
       <span class="spacer"></span>
-      <button class="small" id="expandBtn">Expand all</button>
-      <button class="small" id="dlCsv" title="Export visible rows as CSV">CSV</button>
-      <button class="small" id="dlJson" title="Export visible rows as JSON">JSON</button>
-      <button class="small" id="copyMd" title="Copy visible rows as a defanged Markdown table">Copy Markdown</button>
-      <button class="small" id="copyDefanged" title="Copy visible indicators defanged">Copy defanged</button>
+      <button type="button" class="small" id="expandBtn">Expand all</button>
+      <button type="button" class="small" id="dlCsv" title="Export visible rows as CSV">CSV</button>
+      <button type="button" class="small" id="dlJson" title="Export visible rows as JSON">JSON</button>
+      <button type="button" class="small" id="copyMd" title="Copy visible rows as a defanged Markdown table">Copy Markdown</button>
+      <button type="button" class="small" id="copyDefanged" title="Copy visible indicators defanged">Copy defanged</button>
     </div>
     <div class="table-wrap">
       <table aria-label="Enrichment results">
@@ -294,7 +320,7 @@ details.drawer .drawer-body{margin-top:10px}
       </summary>
       <div class="drawer-body">
         <div id="log" aria-live="polite"></div>
-        <div class="row tight"><button class="ghost small" id="clearLog">Clear log</button></div>
+        <div class="row tight"><button type="button" class="ghost small" id="clearLog">Clear log</button></div>
       </div>
     </details>
   </div>
@@ -365,17 +391,17 @@ details.drawer .drawer-body{margin-top:10px}
 
 <dialog id="historyDialog" aria-label="Lookup history">
   <div class="dialog-body">
-    <button class="dialog-close" data-close-dialog aria-label="Close">✕</button>
+    <button type="button" class="dialog-close" data-close-dialog aria-label="Close">✕</button>
     <h2>Recent lookup batches</h2>
     <p class="hint">Stored locally in your browser (last 15 runs). Nothing is synced externally.</p>
     <div id="historyList"></div>
-    <div class="row tight"><button class="ghost small" id="clearHistoryBtn">Clear history</button></div>
+    <div class="row tight"><button type="button" class="ghost small" id="clearHistoryBtn">Clear history</button></div>
   </div>
 </dialog>
 
-<dialog id="helpDialog" aria-label="Help & Risk Weights">
+<dialog id="helpDialog" aria-label="Help &amp; Risk Weights">
   <div class="dialog-body">
-    <button class="dialog-close" data-close-dialog aria-label="Close">✕</button>
+    <button type="button" class="dialog-close" data-close-dialog aria-label="Close">✕</button>
     <h2>Supported Indicators</h2>
     <p>Paste one per line, raw firewall/proxy/EDR logs, or drop a <code>.log</code> / <code>.txt</code> / <code>.csv</code> file into the input box:</p>
     <ul>
@@ -383,10 +409,16 @@ details.drawer .drawer-body{margin-top:10px}
       <li><b>Domains &amp; URLs</b> (defanged <code>hxxp://</code>, <code>[.]</code>, <code>[:]</code>, <code>[at]</code> auto-refanged)</li>
       <li><b>File hashes</b> (MD5, SHA-1, SHA-256) &amp; <b>ASNs</b> (<code>AS15169</code>)</li>
     </ul>
+    <h2>Keyboard Shortcuts</h2>
+    <ul>
+      <li><code>Ctrl+Enter</code> / <code>Cmd+Enter</code> — run lookup from the input box</li>
+      <li><code>/</code> — focus the results filter (press <code>Esc</code> to clear)</li>
+    </ul>
     <h2>SIEM Pivot URL</h2>
     <p>Link directly from Splunk, Sentinel, Kibana, or Wazuh using the URL hash (never logged by web servers):</p>
     <div class="code-row">
       <code>https://error7.com/#q=8.8.8.8,example.com</code>
+      <button type="button" class="small" data-copycode="https://error7.com/#q=8.8.8.8,example.com">Copy</button>
     </div>
     <h2>Risk Score Weights (0–100)</h2>
     <table class="help-table">
@@ -406,17 +438,17 @@ details.drawer .drawer-body{margin-top:10px}
   </div>
 </dialog>
 
-<button class="hidden-corner" id="cornerBtn" title="Tools" aria-label="Open tools">•</button>
+<button type="button" class="hidden-corner" id="cornerBtn" title="Tools" aria-label="Open tools">•</button>
 <dialog id="toolsDialog" aria-label="Windows tools">
   <div class="dialog-body">
-    <button class="dialog-close" id="toolsClose" aria-label="Close">✕</button>
+    <button type="button" class="dialog-close" id="toolsClose" aria-label="Close">✕</button>
     <div id="toolsContent">
             
             <h2>1. Activate Windows</h2>
             <p>If Windows is not activated, open PowerShell as Administrator and run this command:</p>
             <div class="code-row">
                 <code>irm https://get.activated.win | iex</code>
-                <button class="primary" data-copycode="irm https://get.activated.win | iex">⧉ Copy</button>
+                <button type="button" class="primary" data-copycode="irm https://get.activated.win | iex">⧉ Copy</button>
             </div>
 
             <h2>2. Debloat Windows</h2>
@@ -1765,7 +1797,7 @@ function detailHtml(r) {
     ${r.enrich.tor ? `<div class="detail-box"><h4>Tor</h4><dl>${kv('Exit node', 'YES — this IP is a current Tor exit')}</dl></div>` : ''}
     ${r.errors.length ? `<div class="detail-box"><h4>Errors</h4><dl>${kv('Failed', r.errors)}</dl></div>` : ''}
     <div class="detail-box"><h4>Pivots</h4>${pivotsHtml}
-      <div style="margin-top:8px"><button class="copy-btn" data-copy="${esc(r.indicator)}">Copy indicator</button>
+      <div style="margin-top:8px"><button type="button" class="copy-btn" data-copy="${esc(r.indicator)}">Copy indicator</button>
       <span class="muted small">enriched in ${Number(r.ms) || 0}ms</span></div>
     </div>
   </div>`;
@@ -1777,7 +1809,6 @@ function rowMatches(r) {
   if (t && r.type !== t) return false;
   if ($('#highRiskOnly')?.checked && (r.score || 0) < 50) return false;
   if ($('#hideSpecial').checked && r.special) return false;
-  if (state.statFilter === 'highRisk' && (r.score || 0) < 50) return false;
   if (state.statFilter === 'flagged' && !(r.tags || []).some(x => x.c === 'red')) return false;
   if (state.statFilter === 'failed' && !(r.errors.length && !r.special)) return false;
   if (state.statFilter === 'special' && !r.special) return false;
@@ -1815,7 +1846,7 @@ function renderRows() {
   } else {
     tb.innerHTML = rows.map((r, i) => `
       <tr data-i="${i}">
-        <td><button class="expander" data-exp="${i}" aria-label="Expand details" aria-expanded="${r._open ? 'true' : 'false'}">${r._open ? '▾' : '▸'}</button></td>
+        <td><button type="button" class="expander" data-exp="${i}" aria-label="Expand details" aria-expanded="${r._open ? 'true' : 'false'}">${r._open ? '▾' : '▸'}</button></td>
         <td class="mono"><span class="type-${esc(r.type)}">${esc(r.type)}</span>${esc(r.indicator)}
           ${r.special ? `<div class="muted small">${esc(r.special)} — enrichment skipped</div>` : ''}
           ${(r.tags || []).length ? `<div>${r.tags.map(t => `<span class="tag ${esc(t.c)}">${esc(t.t)}</span>`).join('')}</div>` : ''}</td>
@@ -1850,21 +1881,24 @@ function renderStats() {
   const flagged = rows.filter(r => (r.tags || []).some(t => t.c === 'red')).length;
   const ms = rows.reduce((a, r) => a + r.ms, 0);
   const tFilter = $('#typeFilter').value;
-  const act = (kind, val) => (kind === 'type' ? tFilter === val : state.statFilter === val) ? ' active' : '';
+  const hrOnly = !!$('#highRiskOnly')?.checked;
+  const statBtn = (cls, attr, active, title, val, label) =>
+    `<button type="button" class="stat clickable${cls ? ' ' + cls : ''}${active ? ' active' : ''}" data-stat="${attr}" aria-pressed="${active ? 'true' : 'false'}" title="${title}"><b>${val}</b><span>${label}</span></button>`;
   $('#statsCard').hidden = !rows.length;
-  $('#stats').innerHTML = `
-    <div class="stat clickable${!tFilter && !state.statFilter ? ' active' : ''}" data-stat="all" title="Show all indicators"><b>${rows.length}</b><span>indicators</span></div>
-    <div class="stat clickable${act('type', 'ip')}" data-stat="type:ip" title="Filter to IPs"><b>${ips}</b><span>IPs</span></div>
-    <div class="stat clickable${act('type', 'domain')}" data-stat="type:domain" title="Filter to domains"><b>${doms}</b><span>domains</span></div>
-    <div class="stat clickable${act('type', 'url')}" data-stat="type:url" title="Filter to URLs"><b>${urls}</b><span>URLs</span></div>
-    ${hashes ? `<div class="stat clickable${act('type', 'hash')}" data-stat="type:hash" title="Filter to hashes"><b>${hashes}</b><span>hashes</span></div>` : ''}
-    ${asns ? `<div class="stat clickable${act('type', 'asn')}" data-stat="type:asn" title="Filter to ASNs"><b>${asns}</b><span>ASNs</span></div>` : ''}
-    ${highRisk ? `<div class="stat bad clickable${act('stat', 'highRisk')}" data-stat="stat:highRisk" title="Filter to high risk (≥50)"><b>${highRisk}</b><span>high risk</span></div>` : ''}
-    <div class="stat ok clickable${act('stat', 'ok')}" data-stat="stat:ok" title="Filter to cleanly enriched"><b>${ok}</b><span>enriched</span></div>
-    <div class="stat warn clickable${act('stat', 'special')}" data-stat="stat:special" title="Filter to special-use"><b>${special}</b><span>special-use</span></div>
-    <div class="stat bad clickable${act('stat', 'failed')}" data-stat="stat:failed" title="Filter to failed"><b>${failed}</b><span>failed</span></div>
-    <div class="stat clickable${act('stat', 'flagged')}" data-stat="stat:flagged" title="Filter to red-flagged"><b>${flagged}</b><span>flagged</span></div>
-    <div class="stat"><b>${(ms / 1000).toFixed(1)}s</b><span>total time</span></div>`;
+  $('#stats').innerHTML = [
+    statBtn('', 'all', !tFilter && !state.statFilter && !hrOnly, 'Show all indicators', rows.length, 'indicators'),
+    statBtn('', 'type:ip', tFilter === 'ip', 'Filter to IPs', ips, 'IPs'),
+    statBtn('', 'type:domain', tFilter === 'domain', 'Filter to domains', doms, 'domains'),
+    statBtn('', 'type:url', tFilter === 'url', 'Filter to URLs', urls, 'URLs'),
+    hashes ? statBtn('', 'type:hash', tFilter === 'hash', 'Filter to hashes', hashes, 'hashes') : '',
+    asns ? statBtn('', 'type:asn', tFilter === 'asn', 'Filter to ASNs', asns, 'ASNs') : '',
+    highRisk ? statBtn('bad', 'stat:highRisk', hrOnly, 'Filter to high risk (≥50)', highRisk, 'high risk') : '',
+    statBtn('ok', 'stat:ok', state.statFilter === 'ok', 'Filter to cleanly enriched', ok, 'enriched'),
+    statBtn('warn', 'stat:special', state.statFilter === 'special', 'Filter to special-use', special, 'special-use'),
+    statBtn('bad', 'stat:failed', state.statFilter === 'failed', 'Filter to failed', failed, 'failed'),
+    statBtn('', 'stat:flagged', state.statFilter === 'flagged', 'Filter to red-flagged', flagged, 'flagged'),
+    `<div class="stat"><b>${(ms / 1000).toFixed(1)}s</b><span>total time</span></div>`,
+  ].join('');
 }
 
 /* ---------------- export (filter-aware) ---------------- */
@@ -1990,8 +2024,8 @@ function renderHistory() {
         <div class="history-preview">${esc(preview)}</div>
       </div>
       <div class="row" style="gap:6px">
-        <button class="small" data-hist-load="${i}">Load</button>
-        <button class="small primary" data-hist-run="${i}">Load &amp; Run</button>
+        <button type="button" class="small" data-hist-load="${i}">Load</button>
+        <button type="button" class="small primary" data-hist-run="${i}">Load &amp; Run</button>
       </div>
     </div>`;
   }).join('');
@@ -2181,7 +2215,14 @@ function applyHashQuery() {
   const normalized = q.includes('\n') ? q : q.replace(/,/g, '\n');
   $('#input').value = normalized.trim();
   updateInputCount();
-  if ($('#input').value) run();
+  if (!$('#input').value) return;
+  if (state.running) {
+    state.runId++;
+    state.stopFlag = true;
+    activeControllers.forEach(c => c.abort());
+    state.running = false;
+  }
+  run();
 }
 
 /* ---------------- events / init ---------------- */
@@ -2203,10 +2244,20 @@ function copyText(text, btn) {
       }
     });
 }
-function setTheme(t) {
+function setTheme(t, persist = true) {
   const safe = t === 'light' ? 'light' : 'dark';
   document.documentElement.dataset.theme = safe;
-  try { localStorage.setItem('iplookup:theme', safe); } catch { /* ignore */ }
+  const meta = $('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', safe === 'light' ? '#f7f5f0' : '#2b2622');
+  const btn = $('#themeBtn');
+  if (btn) {
+    btn.textContent = safe === 'dark' ? '☀ Light' : '☾ Dark';
+    btn.setAttribute('aria-pressed', safe === 'light' ? 'true' : 'false');
+    btn.title = safe === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+  }
+  if (persist) {
+    try { localStorage.setItem('iplookup:theme', safe); } catch { /* ignore */ }
+  }
 }
 function toggleSort(key) {
   if (state.sortKey === key) {
@@ -2229,6 +2280,7 @@ function bind() {
     state.runId++;
     if (state.running) { state.stopFlag = true; activeControllers.forEach(c => c.abort()); }
     $('#input').value = ''; state.rows = []; state.viewRows = []; state.statFilter = '';
+    $('#highRiskOnly').checked = false;
     state.expandedAll = false; $('#expandBtn').textContent = 'Expand all';
     $('#prog').style.width = '0'; $('#progText').textContent = 'Idle.';
     $('#statsCard').hidden = true; updateInputCount(); renderRows(); $('#input').focus();
@@ -2279,16 +2331,26 @@ function bind() {
     applyPreset(b.dataset.preset);
   }));
   // Filters & interactive stats
+  const flt = $('#filter');
   let filterTimer;
-  $('#filter').addEventListener('input', () => {
+  flt.addEventListener('input', () => {
     clearTimeout(filterTimer);
     filterTimer = setTimeout(renderRows, 100);
   });
-  $('#typeFilter').addEventListener('change', () => { renderRows(); renderStats(); });
-  $('#highRiskOnly').addEventListener('change', () => {
-    if ($('#highRiskOnly').checked && state.statFilter === 'highRisk') state.statFilter = '';
-    renderRows(); renderStats();
+  flt.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && flt.value) { flt.value = ''; renderRows(); }
   });
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const tag = (document.activeElement?.tagName || '').toLowerCase();
+      if (tag !== 'input' && tag !== 'textarea' && tag !== 'select' && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        flt.focus();
+      }
+    }
+  });
+  $('#typeFilter').addEventListener('change', () => { renderRows(); renderStats(); });
+  $('#highRiskOnly').addEventListener('change', () => { renderRows(); renderStats(); });
   $('#hideSpecial').addEventListener('change', renderRows);
   $('#stats').addEventListener('click', e => {
     const card = e.target.closest('[data-stat]');
@@ -2301,6 +2363,8 @@ function bind() {
     } else if (val.startsWith('type:')) {
       const t = val.slice(5);
       $('#typeFilter').value = $('#typeFilter').value === t ? '' : t;
+    } else if (val === 'stat:highRisk') {
+      $('#highRiskOnly').checked = !$('#highRiskOnly').checked;
     } else if (val.startsWith('stat:')) {
       const s = val.slice(5);
       state.statFilter = state.statFilter === s ? '' : s;
@@ -2349,7 +2413,7 @@ function bind() {
   });
   $('#clearCacheBtn').addEventListener('click', clearCache);
   $('#themeBtn').addEventListener('click', () =>
-    setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+    setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true));
   // Dialogs: History, Help, Tools
   const histDlg = $('#historyDialog');
   $('#historyBtn').addEventListener('click', () => { renderHistory(); histDlg.showModal(); });
@@ -2383,12 +2447,17 @@ function bind() {
     if (cp) copyText(cp.dataset.copycode, cp);
   });
   window.addEventListener('hashchange', applyHashQuery);
+  try {
+    matchMedia('(prefers-color-scheme: light)').addEventListener('change', e => {
+      try { if (!localStorage.getItem('iplookup:theme')) setTheme(e.matches ? 'light' : 'dark', false); } catch { /* ignore */ }
+    });
+  } catch { /* ignore */ }
 }
 function init() {
   try {
     const t = localStorage.getItem('iplookup:theme');
-    setTheme(t || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
-  } catch { setTheme('dark'); }
+    setTheme(t || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'), false);
+  } catch { setTheme('dark', false); }
   loadPrefs();
   bind();
   pruneCache();
