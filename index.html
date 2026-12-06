@@ -155,6 +155,30 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
 .hidden-corner{position:fixed;bottom:6px;right:10px;color:color-mix(in srgb,var(--muted) 35%,transparent);font-size:20px;background:none;border:none;cursor:pointer;z-index:50}
 .hidden-corner:hover{color:var(--muted)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+textarea{min-height:96px}
+textarea.drag-over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--bg3))}
+.input-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.input-head h3{margin:0}
+details.drawer{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+details.drawer.card-drawer{margin-top:0;border-top:none;padding-top:0}
+details.drawer>summary{
+  list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  user-select:none;font-size:12.5px;color:var(--muted);
+}
+details.drawer>summary::-webkit-details-marker{display:none}
+details.drawer>summary::before{content:"▸";font-size:12px;color:var(--muted);transition:transform .12s}
+details.drawer[open]>summary::before{content:"▾"}
+details.drawer>summary:hover{color:var(--fg)}
+details.drawer .drawer-body{margin-top:10px}
+.stat.clickable{cursor:pointer;transition:border-color .12s,background .12s}
+.stat.clickable:hover{border-color:var(--accent)}
+.stat.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--bg3))}
+.history-item{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:9px 11px;border:1px solid var(--line);border-radius:3px;background:var(--bg3);margin-bottom:8px;flex-wrap:wrap}
+.history-meta{font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+.history-preview{font-size:12px;font-family:var(--mono);color:var(--fg);margin-top:2px;word-break:break-all}
+.help-table{width:100%;border-collapse:collapse;min-width:0;margin:8px 0 14px;font-size:12.5px}
+.help-table th,.help-table td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
+.help-table th{color:var(--muted);font-family:var(--mono);font-size:11px;text-transform:uppercase;background:var(--bg3)}
 @media(max-width:760px){
   main{padding:10px}
   .row .spacer{display:none}
@@ -168,21 +192,21 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
   <h1>🔍 IP LOOKUP <span>/ enrich</span></h1>
   <span class="badge">no API keys</span>
   <span class="spacer"></span>
+  <button class="ghost small" id="historyBtn" title="Recent lookup batches">History</button>
+  <button class="ghost small" id="clearCacheBtn" title="Clear 24h enrichment cache">Cache (0)</button>
+  <button class="ghost small" id="helpBtn" title="Supported formats, risk weights & SIEM pivots">? Help</button>
   <button class="ghost small" id="themeBtn" title="Toggle theme">◐ Theme</button>
 </header>
 
 <main>
   <div class="card">
-    <h3>Input — IPs, domains, URLs, or raw log text</h3>
-    <p class="hint">Mix indicator types freely, one per line or pasted in bulk. Each is auto-detected and routed to the right enrichment:
-    <b>IPs</b> → geo, RDAP, reverse DNS, BGP ·
-    <b>domains</b> → DNS records, certificate transparency, resolution ·
-    <b>URLs</b> → host analysis plus the full enrichment of the host.
-    Toggle Shodan, urlscan, passive DNS, DNSBL, and more per run.
-    Accepts file hashes (MD5/SHA-1/SHA-256) and ASNs (AS15169) too.
-    Defanged indicators (<span class="mono">hxxp://</span>, <span class="mono">bad[.]example[.]com</span>) are refanged automatically. <b>OpSec:</b> enrichment sends your indicators to third-party services (urlscan.io, Shodan, hackertarget, and others) — do not paste sensitive internal hostnames or URLs you would not want logged outside.</p>
+    <div class="input-head">
+      <h3>Input — IPs, CIDRs (/24–/32), domains, URLs, hashes, ASNs, or raw logs</h3>
+      <span id="inputCount" class="mono small muted"></span>
+    </div>
+    <p class="hint">Auto-detects &amp; refangs pasted text or dropped log files. <b>OpSec:</b> public indicators are queried directly from your browser against third-party APIs — never paste sensitive internal hostnames or secrets.</p>
     <label class="sr-only" for="input">Indicators</label>
-    <textarea id="input" spellcheck="false" placeholder="8.8.8.8&#10;1.1.1.1&#10;&#10;example.com&#10;hxxps://bad[.]example[.]com/login?u=1&#10;&#10;Paste firewall / proxy / EDR log lines and hit Extract."></textarea>
+    <textarea id="input" spellcheck="false" placeholder="8.8.8.8&#10;1.1.1.1&#10;example.com&#10;hxxps://bad[.]example[.]com/login?u=1&#10;Paste firewall / proxy / EDR logs or drop a .log / .txt / .csv file here."></textarea>
     <div class="row tight">
       <button class="primary" id="runBtn">▶ Lookup &amp; Enrich <span class="small muted" style="color:inherit;opacity:.75">(Ctrl+Enter)</span></button>
       <button id="extractBtn" title="Pull indicators out of pasted log text">Extract indicators</button>
@@ -191,24 +215,31 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
       <span class="spacer"></span>
       <label class="chk"><input type="checkbox" id="optRefang" checked> Auto-refang</label>
       <label class="chk"><input type="checkbox" id="optResolve" checked> Resolve domains</label>
+      <label class="chk" title="Skip reading from 24h localStorage cache and fetch live data"><input type="checkbox" id="optNoCache"> Bypass cache</label>
     </div>
-    <div class="row tight" id="srcRow" role="group" aria-label="Enrichment sources">
-      <span role="group" aria-label="Source presets"><span class="muted small">Presets:</span>
-      <button class="ghost small" type="button" data-preset="fast">Fast</button>
-      <button class="ghost small" type="button" data-preset="full">Full</button>
-      <button class="ghost small" type="button" data-preset="passive">Passive only</button> <span class="muted small">(also turns off Resolve domains)</span></span>
-      <label class="chk"><input type="checkbox" id="srcGeo" checked> Geo / ASN</label>
-      <label class="chk"><input type="checkbox" id="srcRdap" checked> RDAP <span class="muted">(netblock, abuse contact)</span></label>
-      <label class="chk"><input type="checkbox" id="srcDns" checked> DNS / reverse DNS</label>
-      <label class="chk"><input type="checkbox" id="srcCt" checked> Certificate transparency</label>
-      <label class="chk"><input type="checkbox" id="srcBgp" checked> BGP <span class="muted">(RIPEstat)</span></label>
-      <label class="chk"><input type="checkbox" id="srcShodan" checked> Shodan <span class="muted">(ports, CVEs)</span></label>
-      <label class="chk"><input type="checkbox" id="srcUrlscan" checked> urlscan.io</label>
-      <label class="chk"><input type="checkbox" id="srcPdns" checked> Passive DNS <span class="muted">(hackertarget)</span></label>
-      <label class="chk"><input type="checkbox" id="srcDnsbl"> DNSBL <span class="muted">(slower)</span></label>
-      <label class="chk"><input type="checkbox" id="srcIplogs" checked> VPN / proxy <span class="muted">(IPLogs)</span></label>
-      <label class="chk"><input type="checkbox" id="srcTor" checked> Tor exit</label>
-    </div>
+    <details class="drawer" id="srcDetails">
+      <summary>
+        <span>Sources: <b id="srcSummary" style="color:var(--fg)">10/11 active</b></span>
+        <span role="group" aria-label="Source presets" class="row" style="gap:4px;margin-left:6px">
+          <button class="ghost small" type="button" data-preset="fast">Fast</button>
+          <button class="ghost small" type="button" data-preset="full">Full</button>
+          <button class="ghost small" type="button" data-preset="passive">Passive only</button>
+        </span>
+      </summary>
+      <div class="row drawer-body" id="srcRow" role="group" aria-label="Enrichment sources">
+        <label class="chk"><input type="checkbox" id="srcGeo" checked> Geo / ASN</label>
+        <label class="chk"><input type="checkbox" id="srcRdap" checked> RDAP <span class="muted">(netblock, abuse contact)</span></label>
+        <label class="chk"><input type="checkbox" id="srcDns" checked> DNS / reverse DNS</label>
+        <label class="chk"><input type="checkbox" id="srcCt" checked> Certificate transparency</label>
+        <label class="chk"><input type="checkbox" id="srcBgp" checked> BGP <span class="muted">(RIPEstat)</span></label>
+        <label class="chk"><input type="checkbox" id="srcShodan" checked> Shodan <span class="muted">(ports, CVEs)</span></label>
+        <label class="chk"><input type="checkbox" id="srcUrlscan" checked> urlscan.io</label>
+        <label class="chk"><input type="checkbox" id="srcPdns" checked> Passive DNS <span class="muted">(hackertarget)</span></label>
+        <label class="chk"><input type="checkbox" id="srcDnsbl"> DNSBL <span class="muted">(slower)</span></label>
+        <label class="chk"><input type="checkbox" id="srcIplogs" checked> VPN / proxy <span class="muted">(IPLogs)</span></label>
+        <label class="chk"><input type="checkbox" id="srcTor" checked> Tor exit</label>
+      </div>
+    </details>
     <div class="bar" aria-hidden="true"><i id="prog"></i></div>
     <div class="row small muted" id="progText" role="status">Idle.</div>
   </div>
@@ -219,7 +250,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
 
   <div class="card">
     <div class="row" style="margin-bottom:10px">
-      <input id="filter" placeholder="Filter indicator, org, ASN, country…" style="min-width:280px" aria-label="Filter results">
+      <input id="filter" placeholder="Filter indicator, org, ASN, country, tag…" style="min-width:250px" aria-label="Filter results">
       <select id="typeFilter" aria-label="Type filter">
         <option value="">All types</option>
         <option value="ip">IPs only</option>
@@ -228,12 +259,14 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
         <option value="hash">Hashes only</option>
         <option value="asn">ASNs only</option>
       </select>
+      <label class="chk"><input type="checkbox" id="highRiskOnly"> High risk (≥50)</label>
       <label class="chk"><input type="checkbox" id="hideSpecial"> Hide special-use</label>
       <span class="spacer"></span>
       <button class="small" id="expandBtn">Expand all</button>
-      <button class="small" id="dlCsv">CSV</button>
-      <button class="small" id="dlJson">JSON</button>
-      <button class="small" id="copyDefanged">Copy defanged</button>
+      <button class="small" id="dlCsv" title="Export visible rows as CSV">CSV</button>
+      <button class="small" id="dlJson" title="Export visible rows as JSON">JSON</button>
+      <button class="small" id="copyMd" title="Copy visible rows as a defanged Markdown table">Copy Markdown</button>
+      <button class="small" id="copyDefanged" title="Copy visible indicators defanged">Copy defanged</button>
     </div>
     <div class="table-wrap">
       <table aria-label="Enrichment results">
@@ -254,13 +287,26 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
   </div>
 
   <div class="card">
-    <h3>Activity log</h3>
-    <div id="log" aria-live="polite"></div>
-    <div class="row tight"><button class="ghost small" id="clearLog">Clear log</button></div>
+    <details class="drawer card-drawer" id="logDetails">
+      <summary>
+        <h3 style="margin:0">Activity log</h3>
+        <span id="logBadge" class="mono small muted">0 events</span>
+      </summary>
+      <div class="drawer-body">
+        <div id="log" aria-live="polite"></div>
+        <div class="row tight"><button class="ghost small" id="clearLog">Clear log</button></div>
+      </div>
+    </details>
   </div>
 
   <footer class="site" id="siteFooter">
-        <div class="footer-grid">
+    <div class="card" style="margin-bottom:0">
+      <details class="drawer card-drawer" id="footerDetails">
+        <summary>
+          <h3 style="margin:0">Reference Links</h3>
+          <span class="mono small muted">38 external SOC &amp; network tools</span>
+        </summary>
+        <div class="footer-grid drawer-body" style="border:none;padding:8px 0 0;background:transparent">
             <div class="footer-group">
                 <h3>Security Tools</h3>
                 <a href="https://www.virustotal.com" target="_blank" rel="noopener noreferrer">VirusTotal</a>
@@ -312,8 +358,53 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
                 <a href="https://www.unpac.me" target="_blank" rel="noopener noreferrer">UnpacMe</a>
             </div>
         </div>
-    </footer>
+      </details>
+    </div>
+  </footer>
 </main>
+
+<dialog id="historyDialog" aria-label="Lookup history">
+  <div class="dialog-body">
+    <button class="dialog-close" data-close-dialog aria-label="Close">✕</button>
+    <h2>Recent lookup batches</h2>
+    <p class="hint">Stored locally in your browser (last 15 runs). Nothing is synced externally.</p>
+    <div id="historyList"></div>
+    <div class="row tight"><button class="ghost small" id="clearHistoryBtn">Clear history</button></div>
+  </div>
+</dialog>
+
+<dialog id="helpDialog" aria-label="Help & Risk Weights">
+  <div class="dialog-body">
+    <button class="dialog-close" data-close-dialog aria-label="Close">✕</button>
+    <h2>Supported Indicators</h2>
+    <p>Paste one per line, raw firewall/proxy/EDR logs, or drop a <code>.log</code> / <code>.txt</code> / <code>.csv</code> file into the input box:</p>
+    <ul>
+      <li><b>IPv4 / IPv6</b> &amp; small IPv4 CIDRs (<code>/24</code>–<code>/32</code>, expanded up to 512 hosts total)</li>
+      <li><b>Domains &amp; URLs</b> (defanged <code>hxxp://</code>, <code>[.]</code>, <code>[:]</code>, <code>[at]</code> auto-refanged)</li>
+      <li><b>File hashes</b> (MD5, SHA-1, SHA-256) &amp; <b>ASNs</b> (<code>AS15169</code>)</li>
+    </ul>
+    <h2>SIEM Pivot URL</h2>
+    <p>Link directly from Splunk, Sentinel, Kibana, or Wazuh using the URL hash (never logged by web servers):</p>
+    <div class="code-row">
+      <code>https://error7.com/#q=8.8.8.8,example.com</code>
+    </div>
+    <h2>Risk Score Weights (0–100)</h2>
+    <table class="help-table">
+      <thead><tr><th>Signal</th><th>Points</th></tr></thead>
+      <tbody>
+        <tr><td>CISA KEV-listed CVE on host</td><td>+40</td></tr>
+        <tr><td>Tor exit node</td><td>+30</td></tr>
+        <tr><td>Named VPN provider / DNSBL listed / Residential-proxy vendor</td><td>+25</td></tr>
+        <tr><td>VPN detected (unnamed) / Open proxy ports / NRD (&lt;30 days old)</td><td>+20</td></tr>
+        <tr><td>Shodan CVEs (+5 each, capped)</td><td>up to +15</td></tr>
+        <tr><td>Likely VPN / Residential rDNS / New domain (30–89 days old)</td><td>+10</td></tr>
+        <tr><td>10+ urlscan.io hits</td><td>+5</td></tr>
+      </tbody>
+    </table>
+    <h2>OpSec &amp; Privacy</h2>
+    <p>All lookups run directly from your browser to public keyless APIs (ipwho.is, ipapi.co, rdap.org, Cloudflare/Google DoH, crt.sh, Cert Spotter, RIPEstat, Shodan InternetDB, urlscan.io, hackertarget, IPLogs, Tor Project, CISA). Private/reserved IPs and internal hostnames are skipped automatically, and URL credentials/query strings are stripped before querying urlscan.io.</p>
+  </div>
+</dialog>
 
 <button class="hidden-corner" id="cornerBtn" title="Tools" aria-label="Open tools">•</button>
 <dialog id="toolsDialog" aria-label="Windows tools">
@@ -484,8 +575,16 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
 });
 
 /* ---------------- activity log ---------------- */
+let _logTotal = 0, _logErrs = 0;
+function updateLogBadge() {
+  const b = $('#logBadge');
+  if (!b) return;
+  b.textContent = `${_logTotal} event${_logTotal === 1 ? '' : 's'}${_logErrs ? ` · ${_logErrs} error${_logErrs === 1 ? '' : 's'}` : ''}`;
+  b.style.color = _logErrs ? 'var(--bad)' : '';
+}
 function log(kind, msg) {
   const el = $('#log');
+  if (!el) return;
   const t = new Date().toLocaleTimeString('en-US', { hour12: false });
   const div = document.createElement('div');
   const ts = document.createElement('span');
@@ -498,6 +597,9 @@ function log(kind, msg) {
   el.appendChild(div);
   el.scrollTop = el.scrollHeight;
   while (el.children.length > 400) el.firstChild.remove();
+  _logTotal++;
+  if (kind === 'err') _logErrs++;
+  updateLogBadge();
 }
 async function timed(label, fn) {
   const t0 = performance.now();
@@ -628,6 +730,20 @@ const DOMAIN_RE = /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63})\
 const URL_RE = /https?:\/\/(?:\[[0-9a-fA-F:]+\][^\s<>"')\]]*|[^\s<>"')\]]+)/gi;
 // Common non-TLD file extensions seen in pasted EDR/firewall/proxy logs
 const FILE_EXT_RE = /\.(?:exe|dll|sys|msi|bat|cmd|ps1|psm1|vbs|vbe|wsf|scr|cpl|lnk|jar|war|ear|elf|dylib|so|bin|dat|tmp|bak|log|txt|csv|tsv|json|jsonl|xml|yaml|yml|toml|ini|cfg|conf|env|pdf|doc|docx|xls|xlsx|ppt|pptx|rtf|odt|png|jpg|jpeg|gif|webp|bmp|ico|svg|mp3|mp4|wav|avi|mkv|tar|gz|tgz|bz2|xz|7z|rar|iso|img|dmg|pkg|deb|rpm|html|htm|css|scss|less|js|mjs|cjs|ts|tsx|jsx|py|pyc|rb|go|rs|java|class|php|asp|aspx|jsp|sh|bash|zsh|sql|sqlite|db|pcap|pcapng|evtx|dmp|pem|crt|cer|key|pfx|p12)$/i;
+function expandCidrV4(baseIp, prefixLen, maxLeft) {
+  if (!isIPv4(baseIp) || prefixLen < 24 || prefixLen > 32 || maxLeft <= 0) return [];
+  const p = baseIp.split('.').map(Number);
+  const base = (((p[0] << 24) >>> 0) | (p[1] << 16) | (p[2] << 8) | p[3]) >>> 0;
+  const count = Math.min(1 << (32 - prefixLen), maxLeft);
+  const mask = prefixLen === 0 ? 0 : (~((1 << (32 - prefixLen)) - 1)) >>> 0;
+  const start = (base & mask) >>> 0;
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const n = (start + i) >>> 0;
+    out.push(`${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`);
+  }
+  return out;
+}
 function extractIndicators(text) {
   const clean = $('#optRefang').checked ? refang(text) : text;
   const found = [];
@@ -643,8 +759,19 @@ function extractIndicators(text) {
   const urlHosts = new Set(found.filter(f => f.type === 'url').map(f => {
     try { return new URL(f.value).hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch { return ''; }
   }));
+  // Small IPv4 CIDRs (/24..32, capped at 512 total expanded IPs)
+  let cidrLeft = 512;
+  const noCidrText = clean.replace(/\b((?:\d{1,3}\.){3}\d{1,3})\/(2[4-9]|3[0-2])\b/g, (full, baseIp, pfx) => {
+    if (!isIPv4(baseIp)) return full;
+    const expanded = expandCidrV4(baseIp, Number(pfx), cidrLeft);
+    cidrLeft -= expanded.length;
+    for (const ip of expanded) {
+      if (!urlHosts.has(ip)) add('ip', ip);
+    }
+    return ' ';
+  });
   // IPv4 (skip IPs already captured as a URL host)
-  for (const m of clean.matchAll(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g)) {
+  for (const m of noCidrText.matchAll(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g)) {
     if (isIPv4(m[0]) && !urlHosts.has(m[0])) add('ip', m[0]);
   }
   // IPv6 (candidate then strict-validate; preserve leading/trailing "::", normalize lowercase)
@@ -677,7 +804,9 @@ function extractIndicators(text) {
 
 /* ---------------- persistent cache ---------------- */
 const CACHE_TTL = 24 * 3600 * 1000;
+const NON_CACHE_KEYS = new Set(['iplookup:theme', 'iplookup:prefs', 'iplookup:history']);
 const cacheGet = (k) => {
+  if ($('#optNoCache')?.checked) return null;
   try {
     const raw = localStorage.getItem('iplookup:' + k);
     if (!raw) return null;
@@ -698,21 +827,54 @@ const cacheSet = (k, data) => {
     // storage full: drop expired entries and retry once, then give up silently
     try { pruneCache(); localStorage.setItem('iplookup:' + k, JSON.stringify({ ts: Date.now(), data })); } catch { /* ignore */ }
   }
+  updateCacheBadge();
 };
+function cacheCount() {
+  try {
+    let n = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('iplookup:') && !NON_CACHE_KEYS.has(k)) n++;
+    }
+    return n;
+  } catch { return 0; }
+}
+function updateCacheBadge() {
+  const btn = $('#clearCacheBtn');
+  if (btn) btn.textContent = `Cache (${cacheCount()})`;
+}
+function clearCache() {
+  let removed = 0;
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('iplookup:') && !NON_CACHE_KEYS.has(k)) {
+        localStorage.removeItem(k);
+        removed++;
+      }
+    }
+  } catch { /* ignore */ }
+  _kev = null; _kevPromise = null;
+  _torExits = null; _torExitsPromise = null;
+  updateCacheBadge();
+  $('#progText').textContent = removed ? `Cleared ${removed} cached entr${removed === 1 ? 'y' : 'ies'}.` : 'Cache is already empty.';
+  log('inf', `Cleared ${removed} cached entr${removed === 1 ? 'y' : 'ies'}`);
+}
 // drop expired iplookup:* cache entries; never touches non-cache keys
-// (e.g. iplookup:theme, a plain string) or values without a cache timestamp
+// (theme, prefs, history) or values without a cache timestamp
 function pruneCache() {
   try {
     const now = Date.now();
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (!k || !k.startsWith('iplookup:') || k === 'iplookup:theme') continue;
+      if (!k || !k.startsWith('iplookup:') || NON_CACHE_KEYS.has(k)) continue;
       try {
         const v = JSON.parse(localStorage.getItem(k));
         if (v && typeof v === 'object' && typeof v.ts === 'number' && now - v.ts > CACHE_TTL) localStorage.removeItem(k);
       } catch { /* leave non-JSON values alone */ }
     }
   } catch { /* ignore */ }
+  updateCacheBadge();
 }
 
 /* ---------------- enrichment: GEO ---------------- */
@@ -1117,25 +1279,41 @@ async function getKev() {
   return _kevPromise;
 }
 
-/* ---------------- risk score 0-100 ---------------- */
+/* ---------------- domain age & risk score 0-100 ---------------- */
+function domainAgeDays(created) {
+  if (!created) return null;
+  const ts = Date.parse(created);
+  if (!Number.isFinite(ts)) return null;
+  const days = Math.floor((Date.now() - ts) / 86400000);
+  return days >= 0 ? days : null;
+}
 function computeScore(row) {
+  row.scoreReasons = [];
   if (row.special) return 0;
   let sc = 0;
+  const bump = (pts, label) => { sc += pts; row.scoreReasons.push({ label, pts }); };
   const il = row.enrich.iplogs;
-  if (il?.vpnProvider) sc += 25;
-  else if (il?.verdict === 'vpn_detected') sc += 20;
-  else if (il?.verdict === 'vpn_likely') sc += 10;
-  if (row.enrich.tor) sc += 30;
-  if ((row.enrich.kev || []).length) sc += 40;
+  if (il?.vpnProvider) bump(25, `VPN provider (${il.vpnProvider})`);
+  else if (il?.verdict === 'vpn_detected') bump(20, 'VPN detected');
+  else if (il?.verdict === 'vpn_likely') bump(10, 'Likely VPN');
+  if (row.enrich.tor) bump(30, 'Tor exit node');
+  const kevs = row.enrich.kev || [];
+  if (kevs.length) bump(40, `CISA KEV (${kevs.length})`);
   const vulns = (row.enrich.shodan?.vulns || []).length;
-  if (vulns) sc += Math.min(15, vulns * 5);
-  if ((row.enrich.dnsbl?.lists || []).some(l => l.verdict === 'listed')) sc += 25;
+  if (vulns) bump(Math.min(15, vulns * 5), `Shodan CVEs (${vulns})`);
+  const listed = (row.enrich.dnsbl?.lists || []).filter(l => l.verdict === 'listed');
+  if (listed.length) bump(25, `DNSBL listed (${listed.map(l => l.name).join(', ')})`);
   // score from raw signals, not tag label text (fragile if tag text changes)
   const sig = row.signals || {};
-  if (sig.resProxy) sc += 25;
-  if (sig.proxyPorts) sc += 20;
-  if (sig.resRdns) sc += 10;
-  if ((row.enrich.urlscan?.total || 0) >= 10) sc += 5;
+  if (sig.resProxy) bump(25, 'Residential-proxy vendor');
+  if (sig.proxyPorts) bump(20, 'Open proxy ports');
+  if (sig.resRdns) bump(10, 'Residential rDNS');
+  if (sig.domainAgeDays !== null && sig.domainAgeDays !== undefined) {
+    if (sig.domainAgeDays < 30) bump(20, `Newly registered domain (${sig.domainAgeDays}d)`);
+    else if (sig.domainAgeDays < 90) bump(10, `New domain (${sig.domainAgeDays}d)`);
+  }
+  const usTotal = row.enrich.urlscan?.total || 0;
+  if (usTotal >= 10) bump(5, `urlscan.io prevalence (${usTotal} scans)`);
   return Math.min(100, sc);
 }
 
@@ -1252,8 +1430,11 @@ function computeTags(row) {
   else if (il?.verdict === 'vpn_likely') tags.push({ t: 'VPN?', c: 'amber' });
   if (row.enrich.tor) tags.push({ t: 'TOR EXIT', c: 'red' });
   const ps = proxySignals(row);
-  row.signals = ps.signals;
+  const age = domainAgeDays(row.enrich.rdapDom?.created);
+  row.signals = { ...ps.signals, domainAgeDays: age };
   tags.push(...ps.tags);
+  if (age !== null && age < 30) tags.push({ t: `NRD (${age}d)`, c: 'red' });
+  else if (age !== null && age < 90) tags.push({ t: `NEW DOMAIN (${age}d)`, c: 'amber' });
   const vulns = row.enrich.shodan?.vulns || [];
   if (vulns.length) tags.push({ t: `${vulns.length} CVE${vulns.length > 1 ? 's' : ''}`, c: 'amber' });
   const listed = (row.enrich.dnsbl?.lists || []).filter(l => l.verdict === 'listed');
@@ -1263,7 +1444,7 @@ function computeTags(row) {
 }
 
 /* ---------------- state ---------------- */
-const state = { rows: [], viewRows: [], running: false, stopFlag: false, runId: 0, expandedAll: false, sortKey: '', sortDir: 'asc' };
+const state = { rows: [], viewRows: [], running: false, stopFlag: false, runId: 0, expandedAll: false, sortKey: '', sortDir: 'asc', statFilter: '' };
 
 /* ---------------- per-indicator enrichment ---------------- */
 async function enrichIndicator(item) {
@@ -1500,6 +1681,9 @@ function detailHtml(r) {
       ${kv('Holder', r.enrich.asnInfo.holder)}${kv('Announced', r.enrich.asnInfo.announced ? 'yes' : 'no')}
       ${kv('Prefixes', (r.enrich.asnInfo.prefixes || []).concat(r.enrich.asnInfo.prefixTotal > 10 ? [`… +${r.enrich.asnInfo.prefixTotal - 10} more`] : []))}
     </dl></div>` : '';
+  const scoreBox = (r.scoreReasons || []).length ? `<div class="detail-box"><h4>Risk breakdown (${r.score || 0}/100)</h4><dl>
+      ${r.scoreReasons.map(x => kv('+' + x.pts, x.label)).join('')}
+    </dl></div>` : '';
   const mkLinks = (list) => list
     .map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(n)}</a>`).join('');
   let pivotsHtml = '';
@@ -1520,8 +1704,10 @@ function detailHtml(r) {
   const pdnsRecs = Array.isArray(r.enrich.pdns?.records) ? r.enrich.pdns.records : [];
   const pdnsTotal = Number(r.enrich.pdns?.count) || 0;
   const pdnsList = pdnsRecs.concat(pdnsTotal > pdnsRecs.length ? [`… +${pdnsTotal - pdnsRecs.length} more`] : []);
+  const spfStatus = dns ? ((dns.TXT || []).some(t => /v=spf1\b/i.test(t)) ? 'present' : 'none') : '';
+  const domAge = r.signals?.domainAgeDays;
   return `<div class="detail-grid">
-    ${hashBox}${asnBox}
+    ${scoreBox}${hashBox}${asnBox}
     ${g ? `<div class="detail-box"><h4>Geo / ASN ${g._cached ? '(cached)' : ''}</h4><dl>
       ${kv('Location', [g.city, g.region, g.country].filter(Boolean).join(', '))}
       ${kv('Coords', g.lat !== undefined ? `${g.lat}, ${g.lon}` : '')}
@@ -1537,7 +1723,7 @@ function detailHtml(r) {
     ${r.enrich.ptr || dns ? `<div class="detail-box"><h4>DNS</h4><dl>
       ${kv('PTR', r.enrich.ptr?.ptr)}
       ${kv('A', dns?.A)}${kv('AAAA', dns?.AAAA)}${kv('MX', dns?.MX)}
-      ${kv('NS', dns?.NS)}${kv('TXT', dns?.TXT)}
+      ${kv('NS', dns?.NS)}${kv('SPF', spfStatus)}${kv('TXT', dns?.TXT)}
     </dl></div>` : ''}
     ${ct ? `<div class="detail-box"><h4>Certificate transparency (${Number(ct.count) || 0} certs${ct.via && ct.via !== 'crt.sh' ? ' via ' + esc(ct.via) : ''})</h4><dl>
       ${(Array.isArray(ct.certs) ? ct.certs : []).map(c => kv(c.cn, `${c.issuer} · ${c.from} → ${c.to}`)).join('') || kv('Note', 'no certificates found')}
@@ -1568,8 +1754,8 @@ function detailHtml(r) {
     </dl></div>` : ''}
     ${r.enrich.rdapDom ? `<div class="detail-box"><h4>Domain RDAP ${r.enrich.rdapDom._cached ? '(cached)' : ''}</h4><dl>
       ${kv('Queried', r.enrich.rdapDom.queried)}${kv('Registrar', r.enrich.rdapDom.registrar)}
-      ${kv('Created', r.enrich.rdapDom.created)}${kv('Expires', r.enrich.rdapDom.expires)}
-      ${kv('Handle', r.enrich.rdapDom.handle)}
+      ${kv('Created', r.enrich.rdapDom.created)}${kv('Age', domAge !== null && domAge !== undefined ? `${domAge} day${domAge === 1 ? '' : 's'}` : '')}
+      ${kv('Expires', r.enrich.rdapDom.expires)}${kv('Handle', r.enrich.rdapDom.handle)}
     </dl></div>` : ''}
     ${r.enrich.iplogs ? `<div class="detail-box"><h4>VPN / Proxy (IPLogs) ${r.enrich.iplogs._cached ? '(cached)' : ''}</h4><dl>
       ${kv('Verdict', r.enrich.iplogs.verdict)}${kv('Score', r.enrich.iplogs.score)}
@@ -1589,7 +1775,13 @@ function rowMatches(r) {
   const q = $('#filter').value.trim().toLowerCase();
   const t = $('#typeFilter').value;
   if (t && r.type !== t) return false;
+  if ($('#highRiskOnly')?.checked && (r.score || 0) < 50) return false;
   if ($('#hideSpecial').checked && r.special) return false;
+  if (state.statFilter === 'highRisk' && (r.score || 0) < 50) return false;
+  if (state.statFilter === 'flagged' && !(r.tags || []).some(x => x.c === 'red')) return false;
+  if (state.statFilter === 'failed' && !(r.errors.length && !r.special)) return false;
+  if (state.statFilter === 'special' && !r.special) return false;
+  if (state.statFilter === 'ok' && !(!r.special && !r.errors.length)) return false;
   if (!q) return true;
   const hay = [r.indicator, r.hostname, r.ip, locOf(r), asnOf(r), orgOf(r), ptrOf(r),
     r.enrich.rdap?.abuseEmail, r.enrich.rdap?.netblock,
@@ -1629,7 +1821,8 @@ function renderRows() {
           ${(r.tags || []).length ? `<div>${r.tags.map(t => `<span class="tag ${esc(t.c)}">${esc(t.t)}</span>`).join('')}</div>` : ''}</td>
         <td>${(() => { const sc = r.score || 0;
           const cls = sc >= 50 ? 'r-red' : sc >= 25 ? 'r-amber' : sc > 0 ? 'r-blue' : 'r-none';
-          return `<span class="risk ${cls}">${sc}</span>`; })()}</td>
+          const tip = (r.scoreReasons || []).map(x => `${x.label} (+${x.pts})`).join(' · ') || 'No risk signals';
+          return `<span class="risk ${cls}" title="${esc(tip)}">${sc}</span>`; })()}</td>
         <td>${esc(locOf(r))}</td>
         <td class="mono">${esc(asnOf(r))}</td>
         <td>${esc(orgOf(r))}</td>
@@ -1641,7 +1834,7 @@ function renderRows() {
       </tr>`).join('');
   }
   const shown = rows.length, total = state.rows.length;
-  $('#rowCount').textContent = total ? `Showing ${shown} of ${total} indicator${total === 1 ? '' : 's'}` : '';
+  $('#rowCount').textContent = total ? `Showing ${shown} of ${total} indicator${total === 1 ? '' : 's'}${shown < total ? ' (filtered — exports apply to visible rows)' : ''}` : '';
 }
 function renderStats() {
   const rows = state.rows;
@@ -1656,23 +1849,25 @@ function renderStats() {
   const failed = rows.filter(r => r.errors.length && !r.special).length;
   const flagged = rows.filter(r => (r.tags || []).some(t => t.c === 'red')).length;
   const ms = rows.reduce((a, r) => a + r.ms, 0);
+  const tFilter = $('#typeFilter').value;
+  const act = (kind, val) => (kind === 'type' ? tFilter === val : state.statFilter === val) ? ' active' : '';
   $('#statsCard').hidden = !rows.length;
   $('#stats').innerHTML = `
-    <div class="stat"><b>${rows.length}</b><span>indicators</span></div>
-    <div class="stat"><b>${ips}</b><span>IPs</span></div>
-    <div class="stat"><b>${doms}</b><span>domains</span></div>
-    <div class="stat"><b>${urls}</b><span>URLs</span></div>
-    ${hashes ? `<div class="stat"><b>${hashes}</b><span>hashes</span></div>` : ''}
-    ${asns ? `<div class="stat"><b>${asns}</b><span>ASNs</span></div>` : ''}
-    ${highRisk ? `<div class="stat bad"><b>${highRisk}</b><span>high risk</span></div>` : ''}
-    <div class="stat ok"><b>${ok}</b><span>enriched</span></div>
-    <div class="stat warn"><b>${special}</b><span>special-use</span></div>
-    <div class="stat bad"><b>${failed}</b><span>failed</span></div>
-    <div class="stat"><b>${flagged}</b><span>flagged</span></div>
+    <div class="stat clickable${!tFilter && !state.statFilter ? ' active' : ''}" data-stat="all" title="Show all indicators"><b>${rows.length}</b><span>indicators</span></div>
+    <div class="stat clickable${act('type', 'ip')}" data-stat="type:ip" title="Filter to IPs"><b>${ips}</b><span>IPs</span></div>
+    <div class="stat clickable${act('type', 'domain')}" data-stat="type:domain" title="Filter to domains"><b>${doms}</b><span>domains</span></div>
+    <div class="stat clickable${act('type', 'url')}" data-stat="type:url" title="Filter to URLs"><b>${urls}</b><span>URLs</span></div>
+    ${hashes ? `<div class="stat clickable${act('type', 'hash')}" data-stat="type:hash" title="Filter to hashes"><b>${hashes}</b><span>hashes</span></div>` : ''}
+    ${asns ? `<div class="stat clickable${act('type', 'asn')}" data-stat="type:asn" title="Filter to ASNs"><b>${asns}</b><span>ASNs</span></div>` : ''}
+    ${highRisk ? `<div class="stat bad clickable${act('stat', 'highRisk')}" data-stat="stat:highRisk" title="Filter to high risk (≥50)"><b>${highRisk}</b><span>high risk</span></div>` : ''}
+    <div class="stat ok clickable${act('stat', 'ok')}" data-stat="stat:ok" title="Filter to cleanly enriched"><b>${ok}</b><span>enriched</span></div>
+    <div class="stat warn clickable${act('stat', 'special')}" data-stat="stat:special" title="Filter to special-use"><b>${special}</b><span>special-use</span></div>
+    <div class="stat bad clickable${act('stat', 'failed')}" data-stat="stat:failed" title="Filter to failed"><b>${failed}</b><span>failed</span></div>
+    <div class="stat clickable${act('stat', 'flagged')}" data-stat="stat:flagged" title="Filter to red-flagged"><b>${flagged}</b><span>flagged</span></div>
     <div class="stat"><b>${(ms / 1000).toFixed(1)}s</b><span>total time</span></div>`;
 }
 
-/* ---------------- export ---------------- */
+/* ---------------- export (filter-aware) ---------------- */
 const csvCell = (v) => {
   if (typeof v === 'number' && Number.isFinite(v)) return String(v);
   let s = String(v ?? '');
@@ -1687,46 +1882,165 @@ function download(name, mime, text) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-function exportCsv() {
+function exportRows(label) {
   if (!state.rows.length) {
     $('#progText').textContent = 'Nothing to export yet — run a lookup first.';
-    log('inf', 'Export CSV: no results yet.');
-    return;
+    log('inf', `${label}: no results yet.`);
+    return null;
   }
+  if (!state.viewRows.length) {
+    $('#progText').textContent = 'No visible rows match current filters.';
+    log('inf', `${label}: 0 rows match current filters.`);
+    return null;
+  }
+  return state.viewRows;
+}
+function exportCsv() {
+  const rows = exportRows('Export CSV');
+  if (!rows) return;
   const head = ['indicator', 'type', 'ip', 'hostname', 'special', 'city', 'region', 'country',
     'country_code', 'lat', 'lon', 'asn', 'isp', 'org', 'timezone', 'ptr',
     'rdap_netblock', 'rdap_abuse', 'bgp_prefixes', 'shodan_ports', 'shodan_cves',
-    'urlscan_total', 'dnsbl', 'registrar', 'domain_created',
+    'urlscan_total', 'dnsbl', 'registrar', 'domain_created', 'domain_age_days',
     'vpn_provider', 'vpn_verdict', 'tor_exit', 'tags',
-    'risk_score', 'kev_cves', 'hash_type', 'asn_holder', 'errors'];
-  const lines = state.rows.map(r => {
+    'risk_score', 'score_reasons', 'kev_cves', 'hash_type', 'asn_holder', 'errors'];
+  const lines = rows.map(r => {
     const g = r.enrich.geo || {}, rd = r.enrich.rdap || {}, bgp = r.enrich.bgp || {};
     const sh = r.enrich.shodan || {}, us = r.enrich.urlscan || {}, rd2 = r.enrich.rdapDom || {};
     const il = r.enrich.iplogs || {};
     const dnsbl = (r.enrich.dnsbl?.lists || []).map(l => `${l.name}:${l.verdict}`).join('; ');
+    const reasons = (r.scoreReasons || []).map(x => `${x.label} (+${x.pts})`).join('; ');
     return [r.indicator, r.type, r.ip, r.hostname, r.special, g.city, g.region, g.country,
       g.countryCode, g.lat, g.lon, asnOf(r), g.isp, orgOf(r), g.timezone,
       r.enrich.ptr?.ptr || '', rd.netblock || '', rd.abuseEmail || '',
       (bgp.prefixes || []).join('; '), (sh.ports || []).join('; '), (sh.vulns || []).join('; '),
       us.total ?? '', dnsbl, rd2.registrar || '', rd2.created || '',
+      r.signals?.domainAgeDays ?? '',
       il.vpnProvider || '', il.verdict || '', r.enrich.tor ? 'yes' : '',
       (r.tags || []).map(t => t.t).join('; '),
-      r.score || 0, (r.enrich.kev || []).join('; '), r.hashType || '',
+      r.score || 0, reasons, (r.enrich.kev || []).join('; '), r.hashType || '',
       r.enrich.asnInfo?.holder || '',
       r.errors.join('; ')].map(csvCell).join(',');
   });
-  download(`ip-lookup_${stamp()}.csv`, 'text/csv;charset=utf-8', head.join(',') + '\n' + lines.join('\n'));
-  log('inf', `Exported ${state.rows.length} rows to CSV`);
+  // Prepend UTF-8 BOM so Windows Excel renders Unicode cleanly
+  download(`ip-lookup_${stamp()}.csv`, 'text/csv;charset=utf-8', '\uFEFF' + head.join(',') + '\n' + lines.join('\n'));
+  log('inf', `Exported ${rows.length} row(s) to CSV${rows.length < state.rows.length ? ' (filtered)' : ''}`);
 }
 function exportJson() {
-  if (!state.rows.length) {
-    $('#progText').textContent = 'Nothing to export yet — run a lookup first.';
-    log('inf', 'Export JSON: no results yet.');
+  const rows = exportRows('Export JSON');
+  if (!rows) return;
+  download(`ip-lookup_${stamp()}.json`, 'application/json',
+    JSON.stringify(rows.map(({ _open, ...r }) => r), null, 2));
+  log('inf', `Exported ${rows.length} row(s) to JSON${rows.length < state.rows.length ? ' (filtered)' : ''}`);
+}
+function copyMarkdown(btn) {
+  const rows = exportRows('Copy Markdown');
+  if (!rows) return;
+  const mdCell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const lines = [
+    '| Indicator | Type | Risk | Location | ASN / Org | Tags |',
+    '|---|---|---:|---|---|---|',
+    ...rows.map(r => {
+      const asnOrg = [asnOf(r), orgOf(r)].filter(Boolean).join(' · ');
+      const tags = (r.tags || []).map(t => t.t).join(', ') || (r.special || '—');
+      return `| \`${mdCell(defang(r.indicator))}\` | ${mdCell(r.type.toUpperCase())} | ${r.score || 0} | ${mdCell(locOf(r) || '—')} | ${mdCell(asnOrg || '—')} | ${mdCell(tags)} |`;
+    }),
+  ];
+  copyText(lines.join('\n'), btn);
+  log('ok', `Copied Markdown table (${rows.length} row${rows.length === 1 ? '' : 's'}) to clipboard.`);
+}
+
+/* ---------------- lookup history & preferences ---------------- */
+const HISTORY_MAX = 15;
+function loadHistory() {
+  try {
+    const arr = JSON.parse(localStorage.getItem('iplookup:history') || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+function saveHistory(items, rows) {
+  if (!items.length) return;
+  try {
+    const entry = {
+      ts: Date.now(),
+      count: items.length,
+      highRisk: rows.filter(r => (r.score || 0) >= 50).length,
+      indicators: items.map(i => i.value).slice(0, 200),
+    };
+    const prev = loadHistory();
+    const key = entry.indicators.join('\n');
+    const deduped = prev.filter(h => (h.indicators || []).join('\n') !== key);
+    deduped.unshift(entry);
+    localStorage.setItem('iplookup:history', JSON.stringify(deduped.slice(0, HISTORY_MAX)));
+  } catch { /* ignore */ }
+}
+function renderHistory() {
+  const list = loadHistory();
+  const el = $('#historyList');
+  if (!list.length) {
+    el.innerHTML = '<p class="muted small">No saved lookup batches yet.</p>';
     return;
   }
-  download(`ip-lookup_${stamp()}.json`, 'application/json',
-    JSON.stringify(state.rows.map(({ _open, ...r }) => r), null, 2));
-  log('inf', `Exported ${state.rows.length} rows to JSON`);
+  el.innerHTML = list.map((h, i) => {
+    const when = new Date(h.ts).toLocaleString();
+    const preview = (h.indicators || []).slice(0, 4).join(', ') + ((h.indicators || []).length > 4 ? '…' : '');
+    return `<div class="history-item">
+      <div>
+        <div class="history-meta">${esc(when)} · ${Number(h.count) || 0} indicator${h.count === 1 ? '' : 's'}${h.highRisk ? ` · <span style="color:var(--bad)">${Number(h.highRisk)} high risk</span>` : ''}</div>
+        <div class="history-preview">${esc(preview)}</div>
+      </div>
+      <div class="row" style="gap:6px">
+        <button class="small" data-hist-load="${i}">Load</button>
+        <button class="small primary" data-hist-run="${i}">Load &amp; Run</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function updateSrcSummary() {
+  const boxes = $$('#srcRow input[type="checkbox"]');
+  const on = boxes.filter(b => b.checked).length;
+  const el = $('#srcSummary');
+  if (el) el.textContent = `${on}/${boxes.length} active`;
+}
+function savePrefs() {
+  try {
+    const prefs = {
+      optRefang: $('#optRefang').checked,
+      optResolve: $('#optResolve').checked,
+      optNoCache: $('#optNoCache').checked,
+      sources: Object.fromEntries($$('#srcRow input[type="checkbox"]').map(cb => [cb.id, cb.checked])),
+    };
+    localStorage.setItem('iplookup:prefs', JSON.stringify(prefs));
+  } catch { /* ignore */ }
+  updateSrcSummary();
+}
+function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem('iplookup:prefs') || 'null');
+    if (!p || typeof p !== 'object') { updateSrcSummary(); return; }
+    if (typeof p.optRefang === 'boolean') $('#optRefang').checked = p.optRefang;
+    if (typeof p.optResolve === 'boolean') $('#optResolve').checked = p.optResolve;
+    if (typeof p.optNoCache === 'boolean') $('#optNoCache').checked = p.optNoCache;
+    if (p.sources && typeof p.sources === 'object') {
+      for (const cb of $$('#srcRow input[type="checkbox"]')) {
+        if (typeof p.sources[cb.id] === 'boolean') cb.checked = p.sources[cb.id];
+      }
+    }
+  } catch { /* ignore */ }
+  updateSrcSummary();
+}
+function updateInputCount() {
+  const el = $('#inputCount');
+  if (!el) return;
+  const text = $('#input').value.trim();
+  if (!text) { el.textContent = ''; return; }
+  const items = extractIndicators(text);
+  if (!items.length) { el.textContent = '0 indicators detected'; return; }
+  const counts = {};
+  for (const it of items) counts[it.type] = (counts[it.type] || 0) + 1;
+  const labels = { ip: 'IP', domain: 'domain', url: 'URL', hash: 'hash', asn: 'ASN' };
+  const parts = Object.entries(counts).map(([k, n]) => `${n} ${labels[k] || k}${n === 1 ? '' : (k === 'hash' ? 'es' : 's')}`);
+  el.textContent = `${items.length} detected (${parts.join(', ')})`;
 }
 
 /* ---------------- main run ---------------- */
@@ -1744,7 +2058,7 @@ async function mapLimit(items, limit, fn, onItem) {
         row = {
           indicator: items[idx]?.value || '?', type: items[idx]?.type || 'ip',
           ip: '', hostname: '', special: '', enrich: {},
-          errors: [String(e?.message || e)], ms: 0, urlParts: null, tags: [], score: 0,
+          errors: [String(e?.message || e)], ms: 0, urlParts: null, tags: [], score: 0, scoreReasons: [],
         };
       }
       results[idx] = row;
@@ -1763,7 +2077,7 @@ async function run() {
     return;
   }
   const myRun = ++state.runId;
-  state.running = true; state.stopFlag = false; state.rows = [];
+  state.running = true; state.stopFlag = false; state.rows = []; state.statFilter = '';
   getTorExits._failed = false;
   activeControllers.clear();
   state.expandedAll = false;
@@ -1774,9 +2088,17 @@ async function run() {
   log('inf', `Starting enrichment of ${items.length} indicator(s): ${items.map(i => i.value).slice(0, 5).join(', ')}${items.length > 5 ? '…' : ''}`);
 
   let done = 0;
-  // progress: one tick per finished indicator, with incremental table updates
+  let lastRender = 0;
+  let renderTimer = null;
   const total = items.length;
   const ordered = new Array(total);
+  const flushRender = () => {
+    renderTimer = null;
+    if (state.runId !== myRun) return;
+    lastRender = performance.now();
+    renderRows();
+    renderStats();
+  };
   const tick = (row, idx) => {
     if (state.runId !== myRun) return;
     ordered[idx] = row;
@@ -1784,15 +2106,19 @@ async function run() {
     done++;
     $('#prog').style.width = `${Math.round((done / total) * 100)}%`;
     $('#progText').textContent = `Enriching ${done}/${total}…`;
-    renderRows();
-    renderStats();
+    // Throttle incremental table renders to ~200ms to keep UI responsive
+    const since = performance.now() - lastRender;
+    if (since >= 200) flushRender();
+    else if (!renderTimer) renderTimer = setTimeout(flushRender, 200 - since);
   };
   const t0 = performance.now();
   const rows = await mapLimit(items, 6, enrichIndicator, tick);
+  if (renderTimer) clearTimeout(renderTimer);
   state.running = false;
   $('#runBtn').disabled = false; $('#stopBtn').disabled = true;
   if (state.runId !== myRun) return;
   state.rows = rows;
+  saveHistory(items, rows);
   if (state.stopFlag) log('err', 'Stopped by user — partial results shown');
   log('ok', `Done: ${state.rows.length} indicator(s) in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
   $('#prog').style.width = '100%';
@@ -1803,6 +2129,7 @@ function extractToInput() {
   const items = extractIndicators($('#input').value);
   if (!items.length) { $('#progText').textContent = 'No indicators found to extract.'; return; }
   $('#input').value = items.map(i => i.value).join('\n');
+  updateInputCount();
   $('#progText').textContent = `Extracted ${items.length} indicator(s) into the input box — hit Lookup & Enrich.`;
   log('inf', `Extracted ${items.length} indicator(s) from pasted text`);
 }
@@ -1826,6 +2153,7 @@ function applyPreset(name) {
   // off too, and fast/full presets restore it.
   const res = $('#optResolve');
   if (res) res.checked = name !== 'passive';
+  savePrefs();
   log('inf', `Preset "${name}" applied — ${on.size} of ${boxes.length} sources on.${name === 'passive' ? ' Resolve domains off (no live DNS).' : ''}`);
 }
 function defang(s) {
@@ -1835,18 +2163,25 @@ function defang(s) {
     .replace(/\./g, '[.]');
 }
 function copyDefanged(btn) {
+  const rows = exportRows('Copy defanged');
+  if (!rows) return;
   const seen = new Set(), list = [];
-  state.rows.forEach(r => {
+  rows.forEach(r => {
     const v = (r.indicator || '').trim();
     if (v && !seen.has(v)) { seen.add(v); list.push(defang(v)); }
   });
-  if (!list.length) {
-    $('#progText').textContent = 'Nothing to copy yet — run a lookup first.';
-    log('inf', 'Copy defanged: no results yet.');
-    return;
-  }
   copyText(list.join('\n'), btn);
   log('ok', `Copied ${list.length} defanged indicator(s) to the clipboard.`);
+}
+function applyHashQuery() {
+  const m = /^#q=(.+)/.exec(location.hash || '');
+  if (!m) return;
+  let q;
+  try { q = decodeURIComponent(m[1]); } catch { return; }
+  const normalized = q.includes('\n') ? q : q.replace(/,/g, '\n');
+  $('#input').value = normalized.trim();
+  updateInputCount();
+  if ($('#input').value) run();
 }
 
 /* ---------------- events / init ---------------- */
@@ -1893,21 +2228,86 @@ function bind() {
   $('#clearBtn').addEventListener('click', () => {
     state.runId++;
     if (state.running) { state.stopFlag = true; activeControllers.forEach(c => c.abort()); }
-    $('#input').value = ''; state.rows = []; state.viewRows = [];
+    $('#input').value = ''; state.rows = []; state.viewRows = []; state.statFilter = '';
     state.expandedAll = false; $('#expandBtn').textContent = 'Expand all';
     $('#prog').style.width = '0'; $('#progText').textContent = 'Idle.';
-    $('#statsCard').hidden = true; renderRows(); $('#input').focus();
+    $('#statsCard').hidden = true; updateInputCount(); renderRows(); $('#input').focus();
   });
-  $('#input').addEventListener('keydown', e => {
+  const inp = $('#input');
+  inp.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') run();
   });
+  let inputTimer;
+  inp.addEventListener('input', () => {
+    clearTimeout(inputTimer);
+    inputTimer = setTimeout(updateInputCount, 120);
+  });
+  // Drag-and-drop log/text/csv files onto the textarea
+  inp.addEventListener('dragover', e => { e.preventDefault(); inp.classList.add('drag-over'); });
+  inp.addEventListener('dragleave', () => inp.classList.remove('drag-over'));
+  inp.addEventListener('drop', e => {
+    e.preventDefault();
+    inp.classList.remove('drag-over');
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      $('#progText').textContent = 'Dropped file is too large (max 5 MB).';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const items = extractIndicators(String(reader.result || ''));
+      if (!items.length) {
+        $('#progText').textContent = `No indicators found in ${file.name}.`;
+        return;
+      }
+      inp.value = items.map(i => i.value).join('\n');
+      updateInputCount();
+      $('#progText').textContent = `Loaded ${items.length} indicator(s) from ${file.name} — hit Lookup & Enrich.`;
+      log('inf', `Extracted ${items.length} indicator(s) from dropped file ${file.name}`);
+    };
+    reader.readAsText(file);
+  });
+  // Persist options & source checkboxes
+  ['#optRefang', '#optResolve', '#optNoCache'].forEach(sel => {
+    $(sel).addEventListener('change', () => { savePrefs(); if (sel === '#optRefang') updateInputCount(); });
+  });
+  $$('#srcRow input[type="checkbox"]').forEach(cb => cb.addEventListener('change', savePrefs));
+  $$('#srcDetails [data-preset]').forEach(b => b.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    applyPreset(b.dataset.preset);
+  }));
+  // Filters & interactive stats
   let filterTimer;
   $('#filter').addEventListener('input', () => {
     clearTimeout(filterTimer);
     filterTimer = setTimeout(renderRows, 100);
   });
-  $('#typeFilter').addEventListener('change', renderRows);
+  $('#typeFilter').addEventListener('change', () => { renderRows(); renderStats(); });
+  $('#highRiskOnly').addEventListener('change', () => {
+    if ($('#highRiskOnly').checked && state.statFilter === 'highRisk') state.statFilter = '';
+    renderRows(); renderStats();
+  });
   $('#hideSpecial').addEventListener('change', renderRows);
+  $('#stats').addEventListener('click', e => {
+    const card = e.target.closest('[data-stat]');
+    if (!card) return;
+    const val = card.dataset.stat;
+    if (val === 'all') {
+      $('#typeFilter').value = '';
+      $('#highRiskOnly').checked = false;
+      state.statFilter = '';
+    } else if (val.startsWith('type:')) {
+      const t = val.slice(5);
+      $('#typeFilter').value = $('#typeFilter').value === t ? '' : t;
+    } else if (val.startsWith('stat:')) {
+      const s = val.slice(5);
+      state.statFilter = state.statFilter === s ? '' : s;
+    }
+    renderRows();
+    renderStats();
+  });
   $$('thead th.sortable').forEach(th => {
     th.addEventListener('click', () => toggleSort(th.dataset.sort));
     th.addEventListener('keydown', e => {
@@ -1940,30 +2340,62 @@ function bind() {
   });
   $('#dlCsv').addEventListener('click', exportCsv);
   $('#dlJson').addEventListener('click', exportJson);
+  $('#copyMd').addEventListener('click', e => copyMarkdown(e.currentTarget));
   $('#copyDefanged').addEventListener('click', e => copyDefanged(e.currentTarget));
-  $$('#srcRow [data-preset]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
-  $('#clearLog').addEventListener('click', () => { $('#log').textContent = ''; });
+  $('#clearLog').addEventListener('click', () => {
+    $('#log').textContent = '';
+    _logTotal = 0; _logErrs = 0;
+    updateLogBadge();
+  });
+  $('#clearCacheBtn').addEventListener('click', clearCache);
   $('#themeBtn').addEventListener('click', () =>
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
-  const dlg = $('#toolsDialog');
-  const openTools = () => dlg.showModal();
-  $('#cornerBtn').addEventListener('click', openTools);
-  $('#toolsClose').addEventListener('click', () => dlg.close());
-  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  // Dialogs: History, Help, Tools
+  const histDlg = $('#historyDialog');
+  $('#historyBtn').addEventListener('click', () => { renderHistory(); histDlg.showModal(); });
+  $('#historyList').addEventListener('click', e => {
+    const loadBtn = e.target.closest('[data-hist-load],[data-hist-run]');
+    if (!loadBtn) return;
+    const isRun = 'histRun' in loadBtn.dataset;
+    const idx = Number(isRun ? loadBtn.dataset.histRun : loadBtn.dataset.histLoad);
+    const entry = loadHistory()[idx];
+    if (!entry) return;
+    $('#input').value = (entry.indicators || []).join('\n');
+    updateInputCount();
+    histDlg.close();
+    if (isRun) run();
+  });
+  $('#clearHistoryBtn').addEventListener('click', () => {
+    try { localStorage.removeItem('iplookup:history'); } catch { /* ignore */ }
+    renderHistory();
+  });
+  const helpDlg = $('#helpDialog');
+  $('#helpBtn').addEventListener('click', () => helpDlg.showModal());
+  const toolsDlg = $('#toolsDialog');
+  $('#cornerBtn').addEventListener('click', () => toolsDlg.showModal());
+  $('#toolsClose').addEventListener('click', () => toolsDlg.close());
+  [histDlg, helpDlg, toolsDlg].forEach(d => {
+    d.addEventListener('click', e => { if (e.target === d) d.close(); });
+    $$('[data-close-dialog]', d).forEach(b => b.addEventListener('click', () => d.close()));
+  });
   document.addEventListener('click', e => {
     const cp = e.target.closest('[data-copycode]');
     if (cp) copyText(cp.dataset.copycode, cp);
   });
+  window.addEventListener('hashchange', applyHashQuery);
 }
 function init() {
   try {
     const t = localStorage.getItem('iplookup:theme');
     setTheme(t || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
   } catch { setTheme('dark'); }
+  loadPrefs();
   bind();
   pruneCache();
+  updateInputCount();
   renderRows();
   log('inf', 'Ready. Paste indicators and hit Lookup & Enrich (Ctrl+Enter).');
+  applyHashQuery();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
 else init();
