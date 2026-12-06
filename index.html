@@ -1,10 +1,11 @@
-
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="description" content="IP / domain / URL lookup and enrichment for SOC analysts. Geo, RDAP, DNS, certificate transparency, BGP — no API keys.">
 <title>IP Lookup — enrich</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%8D%3C/text%3E%3C/svg%3E">
@@ -311,17 +312,9 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
             
             <h2>1. Activate Windows</h2>
             <p>If Windows is not activated, open PowerShell as Administrator and run this command:</p>
-            <div style="display: flex; align-items: center; gap: 10px; margin: 10px 0;">
-                <code style="padding: 8px; background: var(--bg3); border-radius: 4px; flex-grow: 1;">irm https://get.activated.win | iex</code>
-                <button data-copycode="irm https://get.activated.win | iex" 
-                        style="padding: 8px 12px; 
-                               background: var(--accent); 
-                               border: none; 
-                               border-radius: 4px; 
-                               color: var(--fg); 
-                               cursor: pointer;">
-                    ⧉ Copy
-                </button>
+            <div class="code-row">
+                <code>irm https://get.activated.win | iex</code>
+                <button class="primary" data-copycode="irm https://get.activated.win | iex">⧉ Copy</button>
             </div>
 
             <h2>2. Debloat Windows</h2>
@@ -472,14 +465,25 @@ const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const sleep = (ms, signal) => new Promise((resolve, reject) => {
+  if (signal?.aborted) { reject(signal.reason || new DOMException('Aborted', 'AbortError')); return; }
+  const onAbort = () => { clearTimeout(t); reject(signal.reason || new DOMException('Aborted', 'AbortError')); };
+  const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+  signal?.addEventListener('abort', onAbort, { once: true });
+});
 
 /* ---------------- activity log ---------------- */
 function log(kind, msg) {
   const el = $('#log');
   const t = new Date().toLocaleTimeString('en-US', { hour12: false });
   const div = document.createElement('div');
-  div.innerHTML = `<span class="t">[${t}]</span> <span class="${kind}">${esc(msg)}</span>`;
+  const ts = document.createElement('span');
+  ts.className = 't';
+  ts.textContent = `[${t}] `;
+  const body = document.createElement('span');
+  body.className = (kind === 'ok' || kind === 'err' || kind === 'inf') ? kind : 'inf';
+  body.textContent = String(msg ?? '');
+  div.append(ts, body);
   el.appendChild(div);
   el.scrollTop = el.scrollHeight;
   while (el.children.length > 400) el.firstChild.remove();
@@ -507,8 +511,9 @@ function isIPv4(ip) {
 }
 const HEX16 = /^[0-9a-fA-F]{1,4}$/;
 function isIPv6(ip) {
+  if (typeof ip !== 'string' || ip.length > 64) return false;
   const addr = ip.split('%')[0];
-  if (!addr || addr.includes(':::') || /::.*::/.test(addr)) return false;
+  if (!addr || addr.length > 45 || addr.includes(':::') || /::.*::/.test(addr)) return false;
   // Only the final group may be IPv4-dotted (e.g. ::ffff:192.0.2.1); it counts as 2 groups.
   const count = (groups, lastMayBeV4) => {
     let n = 0;
@@ -539,20 +544,30 @@ function classifyIP(ip) {
     if (a === 100 && b >= 64 && b <= 127) return 'Carrier-grade NAT (RFC 6598)';
     if ((a === 192 && b === 0 && c === 2) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113))
       return 'Documentation (RFC 5737)';
-    if (ip === '0.0.0.0') return 'Unspecified';
+    if (ip === '0.0.0.0' || a === 0) return 'Unspecified';
     if (ip === '255.255.255.255') return 'Broadcast';
+    if (a >= 224 && a <= 239) return 'Multicast';
+    if (a >= 240) return 'Reserved';
     return 'public';
   }
   const low = ip.toLowerCase().split('%')[0];
-  if (low === '::1') return 'Loopback';
-  if (low === '::') return 'Unspecified';
-  if (/^(fc|fd)/.test(low)) return 'Private (ULA, RFC 4193)';
-  if (/^fe[89ab]/.test(low)) return 'Link-local';
+  if (low === '::1' || /^(?:0{1,4}:){7}0{0,3}1$/.test(low)) return 'Loopback';
+  if (low === '::' || /^(?:0{1,4}:){7}0{1,4}$/.test(low)) return 'Unspecified';
   if (low.startsWith('::ffff:')) return 'IPv4-mapped IPv6 (RFC 4291)';
   const g = low.split(':');
-  if (g[0] === '2001' && (g[1] === 'db8' || g[1] === '0db8')) return 'Documentation (RFC 3849)';
   const firstGroup = parseInt(g[0] || '0', 16);
+  if (firstGroup >= 0xfc00 && firstGroup <= 0xfdff) return 'Private (ULA, RFC 4193)';
+  if (firstGroup >= 0xfe80 && firstGroup <= 0xfebf) return 'Link-local';
+  if (firstGroup === 0x2001 && parseInt(g[1] || '0', 16) === 0x0db8) return 'Documentation (RFC 3849)';
   if (firstGroup >= 0xff00) return 'Multicast';
+  return 'public';
+}
+// Reserved / internal hostnames that must never be leaked to third-party APIs
+const INTERNAL_HOST_RE = /(?:^|\.)(?:localhost|local|internal|localdomain|home\.arpa|lan|corp|intranet|private|home|invalid|test|example)$/i;
+function classifyHost(host) {
+  const h = String(host || '').toLowerCase().replace(/\.$/, '');
+  if (!h) return 'Invalid hostname';
+  if (INTERNAL_HOST_RE.test(h)) return 'Internal / reserved hostname';
   return 'public';
 }
 
@@ -560,10 +575,11 @@ function classifyIP(ip) {
 function refang(s) {
   return s
     .replace(/hxxps/gi, 'https').replace(/hxxp/gi, 'http')
-    .replace(/\[\.\]/g, '.').replace(/\(\.\)/g, '.').replace(/\{.\}/g, '.')
-    .replace(/\[dot\]/gi, '.').replace(/\[at\]/gi, '@');
+    .replace(/\[\.\]/g, '.').replace(/\(\.\)/g, '.').replace(/\{\.\}/g, '.')
+    .replace(/\[dot\]/gi, '.').replace(/\[at\]/gi, '@').replace(/\[@\]/g, '@');
 }
 const DOMAIN_RE = /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63})\b/gi;
+const URL_RE = /https?:\/\/(?:\[[0-9a-fA-F:]+\][^\s<>"')\]]*|[^\s<>"')\]]+)/gi;
 function extractIndicators(text) {
   const clean = $('#optRefang').checked ? refang(text) : text;
   const found = [];
@@ -572,21 +588,21 @@ function extractIndicators(text) {
     const key = type + ':' + value.toLowerCase();
     if (!seen.has(key)) { seen.add(key); found.push({ type, value }); }
   };
-  // URLs first (so their hosts aren't double-counted as bare domains)
-  for (const m of clean.matchAll(/https?:\/\/[^\s<>"')\]]+/gi)) {
+  // URLs first (so their hosts aren't double-counted as bare domains or IPs)
+  for (const m of clean.matchAll(URL_RE)) {
     add('url', m[0].replace(/[.,;:!?]+$/, ''));
   }
   const urlHosts = new Set(found.filter(f => f.type === 'url').map(f => {
-    try { return new URL(f.value).hostname.toLowerCase(); } catch { return ''; }
+    try { return new URL(f.value).hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch { return ''; }
   }));
-  // IPv4
+  // IPv4 (skip IPs already captured as a URL host)
   for (const m of clean.matchAll(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g)) {
-    if (isIPv4(m[0])) add('ip', m[0]);
+    if (isIPv4(m[0]) && !urlHosts.has(m[0])) add('ip', m[0]);
   }
-  // IPv6 (candidate then strict-validate)
+  // IPv6 (candidate then strict-validate; skip IPs already captured as a URL host)
   for (const m of clean.matchAll(/(?<![0-9a-zA-Z:.])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F:.]{1,45}(?![0-9a-zA-Z:.])/g)) {
     const cand = m[0].replace(/^[.:]+|[.:]+$/, '');
-    if (isIPv6(cand)) add('ip', cand);
+    if (isIPv6(cand) && !urlHosts.has(cand.toLowerCase())) add('ip', cand);
   }
   // file hashes: MD5 (32), SHA-1 (40), SHA-256 (64) hex
   for (const m of clean.matchAll(/(?<![0-9a-zA-Z])[0-9a-fA-F]{32}(?![0-9a-zA-Z])|(?<![0-9a-zA-Z])[0-9a-fA-F]{40}(?![0-9a-zA-Z])|(?<![0-9a-zA-Z])[0-9a-fA-F]{64}(?![0-9a-zA-Z])/g)) {
@@ -599,7 +615,7 @@ function extractIndicators(text) {
   // bare domains (skip hosts already captured via URLs and anything with a port)
   // strip matched URLs first so domains inside paths/query strings aren't
   // double-counted as standalone indicators (e.g. ?next=evil.org)
-  const noUrlText = clean.replace(/https?:\/\/[^\s<>"')\]]+/gi, ' ');
+  const noUrlText = clean.replace(URL_RE, ' ');
   for (const m of noUrlText.matchAll(DOMAIN_RE)) {
     const d = m[0].toLowerCase();
     if (urlHosts.has(d)) continue;
@@ -615,8 +631,14 @@ const cacheGet = (k) => {
   try {
     const raw = localStorage.getItem('iplookup:' + k);
     if (!raw) return null;
-    const { ts, data } = JSON.parse(raw);
-    if (Date.now() - ts > CACHE_TTL) { localStorage.removeItem('iplookup:' + k); return null; }
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') { localStorage.removeItem('iplookup:' + k); return null; }
+    const { ts, data } = parsed;
+    const now = Date.now();
+    if (typeof ts !== 'number' || !Number.isFinite(ts) || now - ts > CACHE_TTL || ts > now + 60000 || data === undefined) {
+      localStorage.removeItem('iplookup:' + k);
+      return null;
+    }
     return data;
   } catch { return null; }
 };
@@ -644,12 +666,12 @@ function pruneCache() {
 }
 
 /* ---------------- enrichment: GEO ---------------- */
-async function enrichGeo(ip) {
+async function enrichGeo(ip, signal) {
   const ck = cacheGet('geo:' + ip);
   if (ck) return { ...ck, _cached: true };
   const attempts = [
     ['ipwho.is', async () => {
-      const r = await trackedFetch(`https://ipwho.is/${encodeURIComponent(ip)}`);
+      const r = await trackedFetch(`https://ipwho.is/${encodeURIComponent(ip)}`, {}, signal);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const j = await r.json();
       if (!j.success) throw new Error(j.message || 'lookup failed');
@@ -662,7 +684,7 @@ async function enrichGeo(ip) {
       };
     }],
     ['ipapi.co', async () => {
-      const r = await fetchWith429(`https://ipapi.co/${encodeURIComponent(ip)}/json/`, {}, 'ipapi.co');
+      const r = await fetchWith429(`https://ipapi.co/${encodeURIComponent(ip)}/json/`, {}, 'ipapi.co', signal);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const j = await r.json();
       if (j.error) throw new Error(j.reason || 'lookup failed');
@@ -676,6 +698,7 @@ async function enrichGeo(ip) {
   ];
   let lastErr;
   for (const [name, fn] of attempts) {
+    if (signal?.aborted) throw signal.reason || new DOMException('Aborted', 'AbortError');
     try {
       const data = await timed(`GEO ${ip} via ${name}`, fn);
       cacheSet('geo:' + ip, data);
@@ -696,29 +719,29 @@ function vcardProp(entity, prop) {
 }
 function parseRdap(j) {
   const out = { handle: j.handle || '', name: j.name || '', country: j.country || '' };
-  if (j.cidr0_cidrs?.length)
+  if (Array.isArray(j.cidr0_cidrs) && j.cidr0_cidrs.length)
     out.netblock = j.cidr0_cidrs.map(c => `${c.v4prefix || c.v6prefix}/${c.length}`).join(', ');
   else if (j.startAddress)
     out.netblock = `${j.startAddress} – ${j.endAddress}`;
-  for (const e of j.entities || []) {
-    const roles = e.roles || [];
+  for (const e of Array.isArray(j.entities) ? j.entities : []) {
+    const roles = Array.isArray(e.roles) ? e.roles : [];
     if (roles.includes('abuse') && !out.abuseEmail) {
       out.abuseEmail = vcardProp(e, 'email');
       out.abuseTel = vcardProp(e, 'tel');
     }
     if (roles.includes('registrant') && !out.registrant) out.registrant = vcardProp(e, 'fn');
   }
-  for (const ev of j.events || []) {
-    if (ev.eventAction === 'registration' && ev.eventDate) out.created = ev.eventDate.slice(0, 10);
-    if (ev.eventAction === 'last changed' && ev.eventDate) out.updated = ev.eventDate.slice(0, 10);
+  for (const ev of Array.isArray(j.events) ? j.events : []) {
+    if (ev.eventAction === 'registration' && ev.eventDate) out.created = String(ev.eventDate).slice(0, 10);
+    if (ev.eventAction === 'last changed' && ev.eventDate) out.updated = String(ev.eventDate).slice(0, 10);
   }
   return out;
 }
-async function enrichRdap(ip) {
+async function enrichRdap(ip, signal) {
   const ck = cacheGet('rdap:' + ip);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`RDAP ${ip}`, async () => {
-    const r = await trackedFetch(`https://rdap.org/ip/${encodeURIComponent(ip)}`);
+    const r = await trackedFetch(`https://rdap.org/ip/${encodeURIComponent(ip)}`, {}, signal);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return parseRdap(await r.json());
   });
@@ -727,7 +750,7 @@ async function enrichRdap(ip) {
 }
 
 /* ---------------- enrichment: DNS (DoH) ---------------- */
-async function dohQuery(name, type) {
+async function dohQuery(name, type, signal) {
   const q = encodeURIComponent(name);
   const want = { A: 1, AAAA: 28, MX: 15, TXT: 16, NS: 2, PTR: 12 }[type];
   const pick = (j) => (j.Answer || [])
@@ -736,34 +759,34 @@ async function dohQuery(name, type) {
   try {
     const r = await trackedFetch(`https://cloudflare-dns.com/dns-query?name=${q}&type=${type}`, {
       headers: { Accept: 'application/dns-json' },
-    });
+    }, signal);
     // A 200 with an empty Answer set (NXDOMAIN/NODATA) is a real answer, not a
     // reason to query the fallback — only fall through on HTTP errors or throws.
     if (r.ok) return pick(await r.json());
-  } catch { /* fall through to Google */ }
-  const r = await trackedFetch(`https://dns.google/resolve?name=${q}&type=${type}`);
+  } catch (e) { if (signal?.aborted) throw e; /* fall through to Google */ }
+  const r = await trackedFetch(`https://dns.google/resolve?name=${q}&type=${type}`, {}, signal);
   if (!r.ok) throw new Error(`DoH HTTP ${r.status}`);
   return pick(await r.json());
 }
 const reverseV4 = (ip) => ip.split('.').reverse().join('.') + '.in-addr.arpa';
-async function enrichPtr(ip) {
+async function enrichPtr(ip, signal) {
   if (!isIPv4(ip)) return { skipped: 'IPv6 PTR not queried' };
   const ck = cacheGet('ptr:' + ip);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`PTR ${ip}`, async () => {
-    const ans = await dohQuery(reverseV4(ip), 'PTR');
+    const ans = await dohQuery(reverseV4(ip), 'PTR', signal);
     return { ptr: ans[0] || '' };
   });
   cacheSet('ptr:' + ip, data);
   return data;
 }
-async function enrichDns(domain) {
+async function enrichDns(domain, signal) {
   const ck = cacheGet('dns:' + domain);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`DNS ${domain}`, async () => {
     const types = ['A', 'AAAA', 'MX', 'TXT', 'NS'];
     const settled = await Promise.all(types.map(t =>
-      dohQuery(domain, t).then(v => ({ t, v, err: null })).catch(e => ({ t, v: [], err: e.message || String(e) }))));
+      dohQuery(domain, t, signal).then(v => ({ t, v, err: null })).catch(e => ({ t, v: [], err: e.message || String(e) }))));
     const out = {};
     const errors = [];
     for (const s of settled) { out[s.t] = s.v; if (s.err) errors.push(`${s.t}: ${s.err}`); }
@@ -771,12 +794,12 @@ async function enrichDns(domain) {
     if (errors.length) log('err', `DNS ${domain} partial DoH failure: ${errors.join('; ')}`);
     return { ...out, TXT: out.TXT.map(t => t.length > 120 ? t.slice(0, 120) + '…' : t), errors };
   });
-  cacheSet('dns:' + domain, data);
+  if (!data.errors.length) cacheSet('dns:' + domain, data);
   return data;
 }
 
 /* ---------------- enrichment: Certificate Transparency ---------------- */
-async function enrichCt(domain) {
+async function enrichCt(domain, signal) {
   const ck = cacheGet('ct:' + domain);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`CT ${domain}`, async () => {
@@ -785,37 +808,39 @@ async function enrichCt(domain) {
     // Both map to the same {via, count, certs[]} shape.
     let lastErr = null;
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt) await new Promise(r => setTimeout(r, 1000));
+      if (attempt) await sleep(1000, signal);
       try {
-        const r = await trackedFetch(`https://crt.sh/?q=%25.${encodeURIComponent(domain)}&output=json`);
+        const r = await trackedFetch(`https://crt.sh/?q=%25.${encodeURIComponent(domain)}&output=json`, {}, signal);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const arr = await r.json();
+        if (!Array.isArray(arr)) throw new Error('unexpected CT response');
         const seen = new Set(), certs = [];
-        const sorted = [...arr].sort((a, b) => new Date(b.not_before) - new Date(a.not_before));
+        const sorted = [...arr].sort((a, b) => String(b.not_before || '').localeCompare(String(a.not_before || '')));
         for (const c of sorted) {
-          const cn = c.common_name || '';
+          const cn = String(c.common_name || '');
           if (seen.has(cn)) continue;
           seen.add(cn);
-          const issuer = (c.issuer_name || '').split('O=').pop()?.split(',')[0] || c.issuer_name || '';
-          certs.push({ cn, issuer, from: (c.not_before || '').slice(0, 10), to: (c.not_after || '').slice(0, 10) });
+          const issuer = String(c.issuer_name || '').split('O=').pop()?.split(',')[0] || String(c.issuer_name || '');
+          certs.push({ cn, issuer, from: String(c.not_before || '').slice(0, 10), to: String(c.not_after || '').slice(0, 10) });
           if (certs.length >= 8) break;
         }
         return { via: 'crt.sh', count: arr.length, certs };
-      } catch (e) { lastErr = e; }
+      } catch (e) { if (signal?.aborted) throw e; lastErr = e; }
     }
     try {
-      const r = await trackedFetch(`https://api.certspotter.com/v1/issuances?domain=${encodeURIComponent(domain)}&include_subdomains=true&expand=dns_names`);
+      const r = await trackedFetch(`https://api.certspotter.com/v1/issuances?domain=${encodeURIComponent(domain)}&include_subdomains=true&expand=dns_names`, {}, signal);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const arr = await r.json();
+      if (!Array.isArray(arr)) throw new Error('unexpected CT response');
       const seen = new Set(), certs = [];
-      const sorted = [...arr].sort((a, b) => new Date(b.not_before) - new Date(a.not_before));
+      const sorted = [...arr].sort((a, b) => String(b.not_before || '').localeCompare(String(a.not_before || '')));
       for (const c of sorted) {
-        const names = c.dns_names || [];
-        const cn = names[0] || '';
+        const names = Array.isArray(c.dns_names) ? c.dns_names : [];
+        const cn = String(names[0] || '');
         if (!cn || seen.has(cn)) continue;
         seen.add(cn);
         const issuer = `Cert Spotter${names.length > 1 ? ` (+${names.length - 1} SANs)` : ''}`;
-        certs.push({ cn, issuer, from: (c.not_before || '').slice(0, 10), to: (c.not_after || '').slice(0, 10) });
+        certs.push({ cn, issuer, from: String(c.not_before || '').slice(0, 10), to: String(c.not_after || '').slice(0, 10) });
         if (certs.length >= 8) break;
       }
       return { via: 'certspotter', count: arr.length, certs };
@@ -826,11 +851,11 @@ async function enrichCt(domain) {
 }
 
 /* ---------------- enrichment: BGP/ASN via RIPEstat (bgpview.io is dead since mid-2026) ---------------- */
-async function enrichBgp(ip) {
+async function enrichBgp(ip, signal) {
   const ck = cacheGet('bgp:' + ip);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`RIPEstat ${ip}`, async () => {
-    const r = await trackedFetch(`https://stat.ripe.net/data/network-info/data.json?resource=${encodeURIComponent(ip)}`);
+    const r = await trackedFetch(`https://stat.ripe.net/data/network-info/data.json?resource=${encodeURIComponent(ip)}`, {}, signal);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     const d = j.data || {};
@@ -838,14 +863,14 @@ async function enrichBgp(ip) {
     const asn = (d.asns || [])[0];
     if (asn) {
       try {
-        const r2 = await trackedFetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(asn)}`);
+        const r2 = await trackedFetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(asn)}`, {}, signal);
         if (r2.ok) {
           const j2 = await r2.json();
           const all = ((j2.data || {}).prefixes || []).map(p => p.prefix).filter(Boolean);
           out.prefixTotal = all.length;
           out.prefixes = all.slice(0, 10);
         }
-      } catch { /* non-fatal */ }
+      } catch (e) { if (signal?.aborted) throw e; /* non-fatal */ }
     }
     return out;
   });
@@ -854,11 +879,11 @@ async function enrichBgp(ip) {
 }
 
 /* ---------------- enrichment: Shodan InternetDB (keyless) ---------------- */
-async function enrichShodan(ip) {
+async function enrichShodan(ip, signal) {
   const ck = cacheGet('shodan:' + ip);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`Shodan ${ip}`, async () => {
-    const r = await trackedFetch(`https://internetdb.shodan.io/${encodeURIComponent(ip)}`);
+    const r = await trackedFetch(`https://internetdb.shodan.io/${encodeURIComponent(ip)}`, {}, signal);
     // 404 means the IP has no recorded ports/CVEs — an empty result, not a failure
     if (r.status === 404) return { ports: [], vulns: [], hostnames: [], tags: [], isp: '' };
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -873,21 +898,24 @@ async function enrichShodan(ip) {
 }
 
 /* ---------------- enrichment: urlscan.io (keyless) ---------------- */
-async function enrichUrlscan(indicator, type) {
+async function enrichUrlscan(indicator, type, signal) {
   const ck = cacheGet('urlscan:' + indicator);
   if (ck) return { ...ck, _cached: true };
-  const q = type === 'url' ? `page.url:"${indicator.replace(/"/g, '')}"`
-    : type === 'domain' ? `domain:${indicator}` : `ip:${indicator}`;
+  const safeVal = String(indicator).replace(/[\\"]/g, '');
+  const q = type === 'url' ? `page.url:"${safeVal}"`
+    : type === 'domain' ? `domain:"${safeVal}"`
+    : safeVal.includes(':') ? `ip:"${safeVal}"` : `ip:${safeVal}`;
   const data = await timed(`urlscan ${indicator}`, async () => {
-    const r = await fetchWith429(`https://urlscan.io/api/v1/search/?size=5&q=${encodeURIComponent(q)}`, {}, 'urlscan.io');
+    const r = await fetchWith429(`https://urlscan.io/api/v1/search/?size=5&q=${encodeURIComponent(q)}`, {}, 'urlscan.io', signal);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
+    const results = Array.isArray(j.results) ? j.results : [];
     return {
-      total: j.total || 0,
-      scans: (j.results || []).map(x => ({
-        time: ((x.task && x.task.time) || '').slice(0, 10),
-        url: (x.task && x.task.url) || '',
-        id: x._id || '',
+      total: Number(j.total) || 0,
+      scans: results.map(x => ({
+        time: String((x.task && x.task.time) || '').slice(0, 10),
+        url: String((x.task && x.task.url) || ''),
+        id: String(x._id || ''),
       })),
     };
   });
@@ -896,12 +924,12 @@ async function enrichUrlscan(indicator, type) {
 }
 
 /* ---------------- enrichment: passive DNS via hackertarget (replaces flaky ThreatMiner) ---------------- */
-async function enrichPdns(target, isIp) {
+async function enrichPdns(target, isIp, signal) {
   const ck = cacheGet('pdns:' + target);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`pDNS ${target}`, async () => {
     const ep = isIp ? 'reverseiplookup' : 'hostsearch';
-    const r = await trackedFetch(`https://api.hackertarget.com/${ep}/?q=${encodeURIComponent(target)}`);
+    const r = await trackedFetch(`https://api.hackertarget.com/${ep}/?q=${encodeURIComponent(target)}`, {}, signal);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const txt = await r.text();
     if (/api count exceeded/i.test(txt)) return { quota: true, records: [], count: 0 };
@@ -915,7 +943,7 @@ async function enrichPdns(target, isIp) {
     }
     return { records, count: records.length };
   });
-  cacheSet('pdns:' + target, data);
+  if (!data.quota) cacheSet('pdns:' + target, data);
   return data;
 }
 
@@ -932,12 +960,12 @@ function dnsblVerdict(answers) {
   if (a.some(x => /^127\.\d+\.\d+\.\d+$/.test(x))) return 'listed';
   return 'clean';
 }
-async function enrichDnsbl(ip) {
+async function enrichDnsbl(ip, signal) {
   if (!isIPv4(ip)) return { skipped: 'IPv4 only' };
   const rev = ip.split('.').reverse().join('.');
   const lists = await Promise.all(DNSBLS.map(async ([zone, name]) => {
     try {
-      const ans = await timed(`DNSBL ${name} ${ip}`, () => dohQuery(`${rev}.${zone}`, 'A'));
+      const ans = await timed(`DNSBL ${name} ${ip}`, () => dohQuery(`${rev}.${zone}`, 'A', signal));
       return { name, verdict: dnsblVerdict(ans) };
     } catch { return { name, verdict: 'error' }; }
   }));
@@ -945,11 +973,11 @@ async function enrichDnsbl(ip) {
 }
 
 /* ---------------- enrichment: domain RDAP (keyless) ---------------- */
-async function enrichDomainRdap(domain) {
+async function enrichDomainRdap(domain, signal) {
   const ck = cacheGet('rdap-dom:' + domain);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`RDAP ${domain}`, async () => {
-    const r = await trackedFetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`);
+    const r = await trackedFetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`, {}, signal);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     const out = { registrar: '', created: '', expires: '', handle: j.handle || '' };
@@ -967,24 +995,24 @@ async function enrichDomainRdap(domain) {
 }
 
 /* ---------------- enrichment: ASN via RIPEstat ---------------- */
-async function enrichAsn(num) {
+async function enrichAsn(num, signal) {
   const ck = cacheGet('asn:' + num);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`ASN AS${num}`, async () => {
-    const r = await trackedFetch(`https://stat.ripe.net/data/as-overview/data.json?resource=AS${encodeURIComponent(num)}`);
+    const r = await trackedFetch(`https://stat.ripe.net/data/as-overview/data.json?resource=AS${encodeURIComponent(num)}`, {}, signal);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     const d = j.data || {};
     const out = { asn: 'AS' + num, holder: d.holder || '', announced: !!d.announced, prefixes: [], prefixTotal: 0 };
     try {
-      const r2 = await trackedFetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(num)}`);
+      const r2 = await trackedFetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(num)}`, {}, signal);
       if (r2.ok) {
         const j2 = await r2.json();
         const all = ((j2.data || {}).prefixes || []).map(p => p.prefix).filter(Boolean);
         out.prefixTotal = all.length;
         out.prefixes = all.slice(0, 10);
       }
-    } catch { /* non-fatal */ }
+    } catch (e) { if (signal?.aborted) throw e; /* non-fatal */ }
     return out;
   });
   cacheSet('asn:' + num, data);
@@ -993,28 +1021,34 @@ async function enrichAsn(num) {
 
 /* ---------------- CISA KEV catalog (cached, best-effort) ---------------- */
 let _kev = null;
+let _kevPromise = null;
 async function getKev() {
   if (_kev) return _kev;
   const ck = cacheGet('kev:list');
   if (ck) { _kev = new Set(ck); return _kev; }
-  const cves = await timed('CISA KEV catalog', async () => {
-    const r = await trackedFetch('https://www.cisa.gov/sites/default/files/csv/known_exploited_vulnerabilities.csv');
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const text = await r.text();
-    const lines = text.split('\n');
-    const header = lines[0].toLowerCase().split(',');
-    let idx = header.indexOf('cveid');
-    if (idx < 0) idx = 0;
-    const out = [];
-    for (let i = 1; i < lines.length; i++) {
-      const c = (lines[i].split(',')[idx] || '').trim().toUpperCase();
-      if (/^CVE-\d{4}-\d+$/.test(c)) out.push(c);
-    }
-    return out;
-  });
-  _kev = new Set(cves);
-  try { cacheSet('kev:list', cves); } catch { /* ignore */ }
-  return _kev;
+  if (!_kevPromise) {
+    _kevPromise = withJobTimeout(async (signal) => {
+      const cves = await timed('CISA KEV catalog', async () => {
+        const r = await trackedFetch('https://www.cisa.gov/sites/default/files/csv/known_exploited_vulnerabilities.csv', {}, signal);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const text = await r.text();
+        const lines = text.split('\n');
+        const header = lines[0].toLowerCase().split(',');
+        let idx = header.indexOf('cveid');
+        if (idx < 0) idx = 0;
+        const out = [];
+        for (let i = 1; i < lines.length; i++) {
+          const c = (lines[i].split(',')[idx] || '').trim().toUpperCase();
+          if (/^CVE-\d{4}-\d+$/.test(c)) out.push(c);
+        }
+        return out;
+      });
+      _kev = new Set(cves);
+      try { cacheSet('kev:list', cves); } catch { /* ignore */ }
+      return _kev;
+    }, SRC_TIMEOUT, 'kev').catch(e => { _kevPromise = null; throw e; });
+  }
+  return _kevPromise;
 }
 
 /* ---------------- risk score 0-100 ---------------- */
@@ -1039,16 +1073,14 @@ function computeScore(row) {
   return Math.min(100, sc);
 }
 
-/* ---------------- helper: per-source timeout ---------------- */
 /* ---------------- helper: per-source timeout + abort ----------------
-   Each enrichment job runs under its own AbortController. trackedFetch()
-   attaches in-flight fetches to the job's signal (set while the job function
-   is invoked); withJobTimeout() aborts the controller on timeout, and the
-   Stop button aborts every live controller. */
-let currentSignal = null;
+   Each enrichment job runs under its own AbortController whose signal is
+   passed explicitly to fn(signal) and forwarded into every trackedFetch()
+   call (including retries and fallbacks after await). withJobTimeout() aborts
+   the controller on timeout, and the Stop button aborts every live controller. */
 const activeControllers = new Set();
-const trackedFetch = (url, opts = {}) =>
-  fetch(url, currentSignal ? { ...opts, signal: currentSignal } : opts);
+const trackedFetch = (url, opts = {}, signal = null) =>
+  fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', ...opts, ...(signal ? { signal } : {}) });
 const withTimeout = (p, ms, label, controller) => {
   let timer;
   const timeout = new Promise((_, rej) => {
@@ -1062,24 +1094,22 @@ const withTimeout = (p, ms, label, controller) => {
 const withJobTimeout = (fn, ms, label) => {
   const c = new AbortController();
   activeControllers.add(c);
-  const prev = currentSignal; currentSignal = c.signal;
-  let p;
-  try { p = fn(); } finally { currentSignal = prev; }
+  const p = Promise.resolve().then(() => fn(c.signal));
   return withTimeout(p, ms, label, c).finally(() => activeControllers.delete(c));
 };
 // one retry on HTTP 429, honoring Retry-After when the server sends one
-async function fetchWith429(url, opts, label) {
-  const r = await trackedFetch(url, opts);
+async function fetchWith429(url, opts, label, signal) {
+  const r = await trackedFetch(url, opts, signal);
   if (r.status !== 429) return r;
   const wait = Math.min(10000, (parseInt(r.headers.get('Retry-After') || '2', 10) || 2) * 1000);
   log('err', `${label} → 429 rate-limited, retrying in ${wait / 1000}s`);
-  await new Promise(res => setTimeout(res, wait));
-  return trackedFetch(url, opts);
+  await sleep(wait, signal);
+  return trackedFetch(url, opts, signal);
 }
 const SRC_TIMEOUT = 12000;
 
 /* ---------------- enrichment: IPLogs VPN/proxy (keyless) ---------------- */
-async function enrichIplogs(ip) {
+async function enrichIplogs(ip, signal) {
   const ck = cacheGet('iplogs:' + ip);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`IPLogs ${ip}`, async () => {
@@ -1087,7 +1117,7 @@ async function enrichIplogs(ip) {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ip }),
-    });
+    }, signal);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     const info = j.ip_info || {};
@@ -1103,19 +1133,25 @@ async function enrichIplogs(ip) {
 
 /* ---------------- enrichment: Tor exit list (keyless, cached) ---------------- */
 let _torExits = null;
+let _torExitsPromise = null;
 async function getTorExits() {
   if (_torExits) return _torExits;
   const ck = cacheGet('tor:exits');
   if (ck) { _torExits = new Set(ck); return _torExits; }
-  const list = await timed('Tor exit list', async () => {
-    const r = await trackedFetch('https://check.torproject.org/torbulkexitlist');
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const text = await r.text();
-    return text.split('\n').map(l => l.trim()).filter(isIPv4);
-  });
-  _torExits = new Set(list);
-  try { cacheSet('tor:exits', list); } catch { /* ignore */ }
-  return _torExits;
+  if (!_torExitsPromise) {
+    _torExitsPromise = withJobTimeout(async (signal) => {
+      const list = await timed('Tor exit list', async () => {
+        const r = await trackedFetch('https://check.torproject.org/torbulkexitlist', {}, signal);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const text = await r.text();
+        return text.split('\n').map(l => l.trim()).filter(isIPv4);
+      });
+      _torExits = new Set(list);
+      try { cacheSet('tor:exits', list); } catch { /* ignore */ }
+      return _torExits;
+    }, SRC_TIMEOUT, 'tor').catch(e => { _torExitsPromise = null; throw e; });
+  }
+  return _torExitsPromise;
 }
 
 /* ---------------- heuristic: proxy/hosting signals (no API) ---------------- */
@@ -1174,6 +1210,7 @@ async function enrichIndicator(item, onProgress) {
   const t0 = performance.now();
   const need = (id) => { try { return $('#' + id).checked; } catch { return false; } };
   const jobs = [];
+  const hasJob = (key) => jobs.some(([k]) => k === key) || (key in row.enrich);
   const add = (key, fn) => jobs.push([key, () => withJobTimeout(fn, SRC_TIMEOUT, key)]);
 
   const runJobs = async () => {
@@ -1189,15 +1226,15 @@ async function enrichIndicator(item, onProgress) {
     }
   };
   const ipJobs = (ip) => {
-    if (need('srcGeo')) add('geo', () => enrichGeo(ip));
-    if (need('srcRdap')) add('rdap', () => enrichRdap(ip));
-    if (need('srcDns')) add('ptr', () => enrichPtr(ip));
-    if (need('srcBgp')) add('bgp', () => enrichBgp(ip));
-    if (need('srcShodan')) add('shodan', () => enrichShodan(ip));
-    if (need('srcUrlscan')) add('urlscan', () => enrichUrlscan(ip, 'ip'));
-    if (need('srcPdns')) add('pdns', () => enrichPdns(ip, true));
-    if (need('srcDnsbl')) add('dnsbl', () => enrichDnsbl(ip));
-    if (need('srcIplogs')) add('iplogs', () => enrichIplogs(ip));
+    if (need('srcGeo')) add('geo', (s) => enrichGeo(ip, s));
+    if (need('srcRdap')) add('rdap', (s) => enrichRdap(ip, s));
+    if (need('srcDns')) add('ptr', (s) => enrichPtr(ip, s));
+    if (need('srcBgp')) add('bgp', (s) => enrichBgp(ip, s));
+    if (need('srcShodan')) add('shodan', (s) => enrichShodan(ip, s));
+    if (need('srcUrlscan') && !hasJob('urlscan')) add('urlscan', (s) => enrichUrlscan(ip, 'ip', s));
+    if (need('srcPdns') && !hasJob('pdns')) add('pdns', (s) => enrichPdns(ip, true, s));
+    if (need('srcDnsbl')) add('dnsbl', (s) => enrichDnsbl(ip, s));
+    if (need('srcIplogs')) add('iplogs', (s) => enrichIplogs(ip, s));
   };
 
   try {
@@ -1211,7 +1248,7 @@ async function enrichIndicator(item, onProgress) {
     }
     if (item.type === 'asn') {
       const num = item.value.replace(/^AS/i, '');
-      if (need('srcBgp')) add('asnInfo', () => enrichAsn(num));
+      if (need('srcBgp')) add('asnInfo', (s) => enrichAsn(num, s));
       await runJobs();
       row.ms = Math.round(performance.now() - t0);
       row.tags = computeTags(row);
@@ -1222,14 +1259,21 @@ async function enrichIndicator(item, onProgress) {
       let u;
       try { u = new URL(item.value); }
       catch { throw new Error('unparseable URL'); }
-      row.hostname = u.hostname.toLowerCase();
+      row.hostname = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
       row.urlParts = {
         scheme: u.protocol.replace(':', ''), host: row.hostname,
         port: u.port || '(default)', path: u.pathname,
         params: [...u.searchParams.keys()].length,
       };
-      if (need('srcUrlscan')) add('urlscan', () => enrichUrlscan(item.value, 'url'));
-      item = isIP(row.hostname)
+      const hostIsIp = isIP(row.hostname);
+      const hostPublic = hostIsIp ? classifyIP(row.hostname) === 'public' : classifyHost(row.hostname) === 'public';
+      if (need('srcUrlscan') && hostPublic) {
+        const cleanUrl = new URL(u.href);
+        cleanUrl.username = '';
+        cleanUrl.password = '';
+        add('urlscan', (s) => enrichUrlscan(cleanUrl.href, 'url', s));
+      }
+      item = hostIsIp
         ? { type: 'ip', value: row.hostname }
         : { type: 'domain', value: row.hostname };
     }
@@ -1237,35 +1281,49 @@ async function enrichIndicator(item, onProgress) {
     if (item.type === 'ip') {
       row.ip = item.value;
       const cls = classifyIP(row.ip);
-      if (cls !== 'public') { row.special = cls; return row; }
+      if (cls !== 'public') {
+        row.special = cls;
+        row.score = 0;
+        row.ms = Math.round(performance.now() - t0);
+        return row;
+      }
       ipJobs(row.ip);
       await runJobs();
     } else {
       // ---- phase 1: domain-level (all parallel) ----
       row.hostname = item.value;
-      if (need('srcDns') || need('optResolve')) add('dns', () => enrichDns(row.hostname));
-      if (need('srcCt')) add('ct', () => enrichCt(row.hostname));
-      if (need('srcRdap')) add('rdapDom', () => enrichDomainRdap(row.hostname));
-      if (need('srcPdns')) add('pdns', () => enrichPdns(row.hostname, false));
-      if (need('srcUrlscan') && !row.enrich.urlscan) add('urlscan', () => enrichUrlscan(row.hostname, 'domain'));
+      const hostCls = classifyHost(row.hostname);
+      if (hostCls !== 'public') {
+        row.special = hostCls;
+        row.score = 0;
+        row.ms = Math.round(performance.now() - t0);
+        return row;
+      }
+      if (need('srcDns') || need('optResolve')) add('dns', (s) => enrichDns(row.hostname, s));
+      if (need('srcCt')) add('ct', (s) => enrichCt(row.hostname, s));
+      if (need('srcRdap')) add('rdapDom', (s) => enrichDomainRdap(row.hostname, s));
+      if (need('srcPdns')) add('pdns', (s) => enrichPdns(row.hostname, false, s));
+      if (need('srcUrlscan') && !hasJob('urlscan')) add('urlscan', (s) => enrichUrlscan(row.hostname, 'domain', s));
       await runJobs();
-      // ---- phase 2: resolved IP (all parallel) ----
-      const rip = row.enrich.dns?.A?.[0] || '';
-      if ((row.enrich.dns?.A || []).length > 1) log('inf', `${row.hostname} has ${row.enrich.dns.A.length} A records — enriching ${rip} only`);
-      if (rip && classifyIP(rip) === 'public') {
-        row.ip = rip;
-        ipJobs(rip);
-        await runJobs();
-      } else if (rip) {
-        row.ip = rip;
-        row.special = classifyIP(rip);
+      // ---- phase 2: resolved IP (all parallel, only if Resolve domains is on) ----
+      if (need('optResolve')) {
+        const rip = row.enrich.dns?.A?.[0] || '';
+        if ((row.enrich.dns?.A || []).length > 1) log('inf', `${row.hostname} has ${row.enrich.dns.A.length} A records — enriching ${rip} only`);
+        if (rip && classifyIP(rip) === 'public') {
+          row.ip = rip;
+          ipJobs(rip);
+          await runJobs();
+        } else if (rip) {
+          row.ip = rip;
+          row.special = classifyIP(rip);
+        }
       }
     }
     // ---- CISA KEV cross-check on Shodan CVEs (best-effort, cached) ----
     const _vulns = row.enrich.shodan?.vulns || [];
     if (_vulns.length) {
       try {
-        const kev = await withJobTimeout(() => getKev(), SRC_TIMEOUT, 'kev');
+        const kev = await getKev();
         row.enrich.kev = _vulns.filter(v => kev.has(String(v).toUpperCase()));
       } catch { /* best-effort */ }
       onProgress();
@@ -1273,7 +1331,7 @@ async function enrichIndicator(item, onProgress) {
     // ---- tor exit check (shared cached list; failure degrades silently after first log) ----
     if (need('srcTor') && row.ip && isIPv4(row.ip)) {
       try {
-        const exits = await withJobTimeout(() => getTorExits(), SRC_TIMEOUT, 'tor');
+        const exits = await getTorExits();
         if (exits.has(row.ip)) row.enrich.tor = true;
       } catch (e) {
         if (!getTorExits._failed) { getTorExits._failed = true; log('err', `Tor exit list unavailable: ${e.message}`); }
@@ -1291,17 +1349,27 @@ async function enrichIndicator(item, onProgress) {
 
 /* ---------------- table rendering ---------------- */
 const INTEL = [
-  ['VirusTotal', ip => `https://www.virustotal.com/gui/ip-address/${ip}`],
-  ['AbuseIPDB', ip => `https://www.abuseipdb.com/check/${ip}`],
-  ['Shodan', ip => `https://www.shodan.io/host/${ip}`],
-  ['Censys', ip => `https://search.censys.io/hosts/${ip}`],
-  ['GreyNoise', ip => `https://viz.greynoise.io/ip/${ip}`],
-  ['OTX', ip => `https://otx.alienvault.com/indicator/ip/${ip}`],
+  ['VirusTotal', ip => `https://www.virustotal.com/gui/ip-address/${encodeURIComponent(ip)}`],
+  ['AbuseIPDB', ip => `https://www.abuseipdb.com/check/${encodeURIComponent(ip)}`],
+  ['Shodan', ip => `https://www.shodan.io/host/${encodeURIComponent(ip)}`],
+  ['Censys', ip => `https://search.censys.io/hosts/${encodeURIComponent(ip)}`],
+  ['GreyNoise', ip => `https://viz.greynoise.io/ip/${encodeURIComponent(ip)}`],
+  ['OTX', ip => `https://otx.alienvault.com/indicator/ip/${encodeURIComponent(ip)}`],
 ];
 const DINTEL = [
-  ['VirusTotal', d => `https://www.virustotal.com/gui/domain/${d}`],
+  ['VirusTotal', d => `https://www.virustotal.com/gui/domain/${encodeURIComponent(d)}`],
   ['urlscan', d => `https://urlscan.io/search/#domain%3A${encodeURIComponent(d)}`],
   ['crt.sh', d => `https://crt.sh/?q=%25.${encodeURIComponent(d)}`],
+];
+const HINTEL = [
+  ['VirusTotal', h => `https://www.virustotal.com/gui/file/${encodeURIComponent(h)}`],
+  ['MalwareBazaar', h => `https://bazaar.abuse.ch/browse.php?search=${encodeURIComponent(h)}`],
+  ['Triage', h => `https://tria.ge/s?q=${encodeURIComponent(h)}`],
+];
+const AINTEL = [
+  ['RIPEstat', a => `https://stat.ripe.net/${encodeURIComponent(a)}`],
+  ['HE BGP', a => `https://bgp.he.net/${encodeURIComponent(a)}`],
+  ['PeeringDB', a => `https://www.peeringdb.com/asn/${encodeURIComponent(a.replace(/^AS/i, ''))}`],
 ];
 
 function locOf(r) {
@@ -1327,9 +1395,11 @@ function srcDots(r) {
     ['ct', 'CT'], ['bgp', 'BGP'], ['shodan', 'Shodan'], ['urlscan', 'urlscan'], ['pdns', 'pDNS'],
     ['dnsbl', 'DNSBL'], ['iplogs', 'VPN']];
   return defs.map(([k, label]) => {
+    const err = r.errors.find(e => e.startsWith(k + ':'));
+    if (err) return `<span class="src-key" title="${esc(err)}"><span class="src-dot src-fail"></span>${label}</span>`;
     if (!(k in r.enrich)) return `<span class="src-key" title="${label} not run"><span class="src-dot src-skip"></span>${label}</span>`;
-    const failed = r.errors.some(e => e.startsWith(k + ':'));
-    return `<span class="src-key" title="${label}${r.enrich[k]._cached ? ' (cached)' : ''}"><span class="src-dot ${failed ? 'src-fail' : 'src-ok'}"></span>${label}</span>`;
+    if (r.enrich[k]?.skipped) return `<span class="src-key" title="${label} skipped (${esc(r.enrich[k].skipped)})"><span class="src-dot src-skip"></span>${label}</span>`;
+    return `<span class="src-key" title="${label}${r.enrich[k]._cached ? ' (cached)' : ''}"><span class="src-dot src-ok"></span>${label}</span>`;
   }).join('');
 }
 function kv(label, value) {
@@ -1346,19 +1416,21 @@ function kvHtml(label, html) {
 }
 function detailHtml(r) {
   const g = r.enrich.geo, rd = r.enrich.rdap, dns = r.enrich.dns, ct = r.enrich.ct, bgp = r.enrich.bgp;
-  const hashBox = r.type === 'hash' ? `<div class="detail-box"><h4>File hash (${r.hashType || 'unknown'})</h4><dl>
-      ${kvHtml('Pivots', `<a href="https://www.virustotal.com/gui/file/${esc(r.indicator)}" target="_blank" rel="noopener noreferrer">VirusTotal</a> &middot;
-        <a href="https://bazaar.abuse.ch/browse.php?search=${esc(r.indicator)}" target="_blank" rel="noopener noreferrer">MalwareBazaar</a> &middot;
-        <a href="https://tria.ge/s?q=${esc(r.indicator)}" target="_blank" rel="noopener noreferrer">Triage</a>`)}
+  const hashBox = r.type === 'hash' ? `<div class="detail-box"><h4>File hash (${esc(r.hashType || 'unknown')})</h4><dl>
+      ${kv('Value', r.indicator)}
     </dl></div>` : '';
   const asnBox = r.type === 'asn' && r.enrich.asnInfo ? `<div class="detail-box"><h4>ASN ${r.enrich.asnInfo._cached ? '(cached)' : ''}</h4><dl>
       ${kv('Holder', r.enrich.asnInfo.holder)}${kv('Announced', r.enrich.asnInfo.announced ? 'yes' : 'no')}
-      ${kv('Prefixes', (r.enrich.asnInfo.prefixes || []).concat(r.enrich.asnInfo.prefixTotal > 10 ? [`&hellip; +${r.enrich.asnInfo.prefixTotal - 10} more`] : []))}
+      ${kv('Prefixes', (r.enrich.asnInfo.prefixes || []).concat(r.enrich.asnInfo.prefixTotal > 10 ? [`… +${r.enrich.asnInfo.prefixTotal - 10} more`] : []))}
     </dl></div>` : '';
-  const pivots = (r.type === 'ip' || r.ip ? INTEL.map(([n, f]) => [n, f(r.ip || r.indicator)])
-    : DINTEL.map(([n, f]) => [n, f(r.hostname || r.indicator)]))
+  const pivotList = r.type === 'hash' ? HINTEL.map(([n, f]) => [n, f(r.indicator)])
+    : r.type === 'asn' ? AINTEL.map(([n, f]) => [n, f(r.indicator)])
+    : (r.type === 'ip' || r.ip ? INTEL.map(([n, f]) => [n, f(r.ip || r.indicator)])
+      : DINTEL.map(([n, f]) => [n, f(r.hostname || r.indicator)]));
+  const pivots = pivotList
     .map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(n)}</a>`).join('');
-  return `${hashBox}${asnBox}<div class="detail-grid">
+  return `<div class="detail-grid">
+    ${hashBox}${asnBox}
     ${g ? `<div class="detail-box"><h4>Geo / ASN ${g._cached ? '(cached)' : ''}</h4><dl>
       ${kv('Location', [g.city, g.region, g.country].filter(Boolean).join(', '))}
       ${kv('Coords', g.lat !== undefined ? `${g.lat}, ${g.lon}` : '')}
@@ -1376,32 +1448,32 @@ function detailHtml(r) {
       ${kv('A', dns?.A)}${kv('AAAA', dns?.AAAA)}${kv('MX', dns?.MX)}
       ${kv('NS', dns?.NS)}${kv('TXT', dns?.TXT)}
     </dl></div>` : ''}
-    ${ct ? `<div class="detail-box"><h4>Certificate transparency (${ct.count} certs${ct.via && ct.via !== 'crt.sh' ? ' via ' + ct.via : ''})</h4><dl>
-      ${ct.certs.map(c => kv(c.cn, `${c.issuer} · ${c.from} → ${c.to}`)).join('') || kv('Note', 'no certificates found')}
+    ${ct ? `<div class="detail-box"><h4>Certificate transparency (${Number(ct.count) || 0} certs${ct.via && ct.via !== 'crt.sh' ? ' via ' + esc(ct.via) : ''})</h4><dl>
+      ${(Array.isArray(ct.certs) ? ct.certs : []).map(c => kv(c.cn, `${c.issuer} · ${c.from} → ${c.to}`)).join('') || kv('Note', 'no certificates found')}
     </dl></div>` : ''}
     ${bgp ? `<div class="detail-box"><h4>BGP / ASN (RIPEstat) ${bgp._cached ? '(cached)' : ''}</h4><dl>
-      ${kv('ASN', (bgp.asns || []).map(a => 'AS' + a))}${kv('Covering prefix', bgp.prefix)}
-      ${kv('Announced', (bgp.prefixes || []).concat(bgp.prefixTotal > 10 ? [`… +${bgp.prefixTotal - 10} more`] : []))}
+      ${kv('ASN', (Array.isArray(bgp.asns) ? bgp.asns : []).map(a => 'AS' + a))}${kv('Covering prefix', bgp.prefix)}
+      ${kv('Announced', (Array.isArray(bgp.prefixes) ? bgp.prefixes : []).concat(bgp.prefixTotal > 10 ? [`… +${bgp.prefixTotal - 10} more`] : []))}
     </dl></div>` : ''}
     ${r.urlParts ? `<div class="detail-box"><h4>URL analysis</h4><dl>
       ${kv('Scheme', r.urlParts.scheme)}${kv('Host', r.urlParts.host)}${kv('Port', r.urlParts.port)}
       ${kv('Path', r.urlParts.path)}${kv('Query params', r.urlParts.params)}
     </dl></div>` : ''}
     ${r.enrich.shodan ? `<div class="detail-box"><h4>Shodan InternetDB ${r.enrich.shodan._cached ? '(cached)' : ''}</h4><dl>
-      ${kv('Open ports', (r.enrich.shodan.ports || []).join(', '))}
+      ${kv('Open ports', (Array.isArray(r.enrich.shodan.ports) ? r.enrich.shodan.ports : []).join(', '))}
       ${kv('CVEs', r.enrich.shodan.vulns)}
       ${kv('Hostnames', r.enrich.shodan.hostnames)}
       ${kv('Tags', r.enrich.shodan.tags)}
       ${kv('ISP', r.enrich.shodan.isp)}
     </dl></div>` : ''}
-    ${r.enrich.urlscan ? `<div class="detail-box"><h4>urlscan.io (${r.enrich.urlscan.total} total scans)</h4><dl>
-      ${(r.enrich.urlscan.scans || []).map(x => kvHtml(x.time, `<a href="https://urlscan.io/result/${esc(x.id)}/" target="_blank" rel="noopener noreferrer">${esc(x.url.slice(0, 60))}</a>`)).join('') || kv('Note', 'no scans found')}
+    ${r.enrich.urlscan ? `<div class="detail-box"><h4>urlscan.io (${Number(r.enrich.urlscan.total) || 0} total scans)</h4><dl>
+      ${(Array.isArray(r.enrich.urlscan.scans) ? r.enrich.urlscan.scans : []).map(x => kvHtml(x.time, `<a href="https://urlscan.io/result/${esc(encodeURIComponent(x.id || ''))}/" target="_blank" rel="noopener noreferrer">${esc(String(x.url || '').slice(0, 60))}</a>`)).join('') || kv('Note', 'no scans found')}
     </dl></div>` : ''}
-    ${r.enrich.pdns ? `<div class="detail-box"><h4>Passive DNS (${r.enrich.pdns.count} records)</h4><dl>
+    ${r.enrich.pdns ? `<div class="detail-box"><h4>Passive DNS (${Number(r.enrich.pdns.count) || 0} records)</h4><dl>
       ${r.enrich.pdns.quota ? kv('Note', 'hackertarget daily quota exceeded — try again later') : kv('Recent', r.enrich.pdns.records)}
     </dl></div>` : ''}
     ${r.enrich.dnsbl ? `<div class="detail-box"><h4>DNSBL</h4><dl>
-      ${(r.enrich.dnsbl.lists || []).map(l => kv(l.name, l.verdict === 'listed' ? '⚠ LISTED' : l.verdict)).join('') || kv('Note', r.enrich.dnsbl.skipped || '')}
+      ${(Array.isArray(r.enrich.dnsbl.lists) ? r.enrich.dnsbl.lists : []).map(l => kv(l.name, l.verdict === 'listed' ? '⚠ LISTED' : l.verdict)).join('') || kv('Note', r.enrich.dnsbl.skipped || '')}
     </dl></div>` : ''}
     ${r.enrich.rdapDom ? `<div class="detail-box"><h4>Domain RDAP ${r.enrich.rdapDom._cached ? '(cached)' : ''}</h4><dl>
       ${kv('Registrar', r.enrich.rdapDom.registrar)}${kv('Created', r.enrich.rdapDom.created)}
@@ -1416,7 +1488,7 @@ function detailHtml(r) {
     ${r.errors.length ? `<div class="detail-box"><h4>Errors</h4><dl>${kv('Failed', r.errors)}</dl></div>` : ''}
     <div class="detail-box"><h4>Pivots</h4><div class="pivots">${pivots}</div>
       <div style="margin-top:8px"><button class="copy-btn" data-copy="${esc(r.indicator)}">Copy indicator</button>
-      <span class="muted small">enriched in ${r.ms}ms</span></div>
+      <span class="muted small">enriched in ${Number(r.ms) || 0}ms</span></div>
     </div>
   </div>`;
 }
@@ -1428,7 +1500,8 @@ function rowMatches(r) {
   if ($('#hideSpecial').checked && r.special) return false;
   if (!q) return true;
   const hay = [r.indicator, r.hostname, r.ip, locOf(r), asnOf(r), orgOf(r), ptrOf(r),
-    r.enrich.rdap?.abuseEmail, r.enrich.rdap?.netblock].filter(Boolean).join(' ').toLowerCase();
+    r.enrich.rdap?.abuseEmail, r.enrich.rdap?.netblock,
+    ...(r.tags || []).map(x => x.t)].filter(Boolean).join(' ').toLowerCase();
   return q.split(/\s+/).every(tok => hay.includes(tok));
 }
 function renderRows() {
@@ -1440,10 +1513,10 @@ function renderRows() {
   } else {
     tb.innerHTML = rows.map((r, i) => `
       <tr data-i="${i}">
-        <td><button class="expander" data-exp="${i}" aria-label="Expand details" aria-expanded="${state.expandedAll || r._open ? 'true' : 'false'}">${state.expandedAll || r._open ? '▾' : '▸'}</button></td>
-        <td class="mono"><span class="type-${r.type}">${r.type}</span>${esc(r.indicator)}
+        <td><button class="expander" data-exp="${i}" aria-label="Expand details" aria-expanded="${r._open ? 'true' : 'false'}">${r._open ? '▾' : '▸'}</button></td>
+        <td class="mono"><span class="type-${esc(r.type)}">${esc(r.type)}</span>${esc(r.indicator)}
           ${r.special ? `<div class="muted small">${esc(r.special)} — enrichment skipped</div>` : ''}
-          ${(r.tags || []).length ? `<div>${r.tags.map(t => `<span class="tag ${t.c}">${esc(t.t)}</span>`).join('')}</div>` : ''}</td>
+          ${(r.tags || []).length ? `<div>${r.tags.map(t => `<span class="tag ${esc(t.c)}">${esc(t.t)}</span>`).join('')}</div>` : ''}</td>
         <td>${(() => { const sc = r.score || 0;
           const cls = sc >= 50 ? 'r-red' : sc >= 25 ? 'r-amber' : sc > 0 ? 'r-blue' : 'r-none';
           return `<span class="risk ${cls}">${sc}</span>`; })()}</td>
@@ -1453,7 +1526,7 @@ function renderRows() {
         <td class="mono">${esc(ptrOf(r))}</td>
         <td>${srcDots(r)}</td>
       </tr>
-      <tr class="detail" data-d="${i}" ${state.expandedAll || r._open ? '' : 'hidden'}>
+      <tr class="detail" data-d="${i}" ${r._open ? '' : 'hidden'}>
         <td></td><td colspan="7">${detailHtml(r)}</td>
       </tr>`).join('');
   }
@@ -1501,7 +1574,7 @@ function renderStats() {
 /* ---------------- export ---------------- */
 const csvCell = (v) => {
   let s = String(v ?? '');
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  if (/^[=+\-@\t\r\n]|^\s+[=+\-@]/.test(s)) s = "'" + s;
   return `"${s.replace(/"/g, '""')}"`;
 };
 function download(name, mime, text) {
@@ -1564,6 +1637,7 @@ async function mapLimit(items, limit, fn, onItem) {
   return out;
 }
 async function run() {
+  if (state.running) return;
   const items = extractIndicators($('#input').value);
   if (!items.length) {
     $('#progText').textContent = 'No indicators found in input.';
@@ -1571,8 +1645,10 @@ async function run() {
     return;
   }
   state.running = true; state.stopFlag = false; state.rows = [];
+  getTorExits._failed = false;
   activeControllers.clear();
   state.expandedAll = false;
+  $('#expandBtn').textContent = 'Expand all';
   $('#runBtn').disabled = true; $('#stopBtn').disabled = false;
   $('#statsCard').hidden = true;
   renderRows();
@@ -1620,17 +1696,15 @@ function applyPreset(name) {
   boxes.forEach(cb => { cb.checked = on.has(cb.id); });
   // "Resolve domains" (#optResolve) sits outside #srcRow but still fires
   // live DoH lookups from enrichIndicator — a passive run must switch it
-  // off too, or the preset is not actually passive.
-  if (name === 'passive') {
-    const res = $('#optResolve');
-    if (res) res.checked = false;
-  }
+  // off too, and fast/full presets restore it.
+  const res = $('#optResolve');
+  if (res) res.checked = name !== 'passive';
   log('inf', `Preset "${name}" applied — ${on.size} of ${boxes.length} sources on.${name === 'passive' ? ' Resolve domains off (no live DNS).' : ''}`);
 }
 function defang(s) {
   return String(s).trim()
     .replace(/^https:\/\//i, 'hxxps://').replace(/^http:\/\//i, 'hxxp://')
-    .replace('@', '[@]')
+    .replace(/@/g, '[@]')
     .replace(/\./g, '[.]');
 }
 function copyDefanged(btn) {
@@ -1658,19 +1732,27 @@ function copyText(text, btn) {
       document.execCommand('copy'); ta.remove();
     })
     .finally(() => {
-      if (btn) { const o = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(() => btn.textContent = o, 1100); }
+      if (btn) {
+        btn.dataset.origLabel ??= btn.textContent;
+        clearTimeout(btn._copyTimer);
+        btn.textContent = 'Copied ✓';
+        btn._copyTimer = setTimeout(() => { btn.textContent = btn.dataset.origLabel; }, 1100);
+      }
     });
 }
 function setTheme(t) {
-  document.documentElement.dataset.theme = t;
-  try { localStorage.setItem('iplookup:theme', t); } catch { /* ignore */ }
+  const safe = t === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = safe;
+  try { localStorage.setItem('iplookup:theme', safe); } catch { /* ignore */ }
 }
 function bind() {
   $('#runBtn').addEventListener('click', run);
   $('#stopBtn').addEventListener('click', () => { state.stopFlag = true; activeControllers.forEach(c => c.abort()); });
   $('#extractBtn').addEventListener('click', extractToInput);
   $('#clearBtn').addEventListener('click', () => {
+    if (state.running) { state.stopFlag = true; activeControllers.forEach(c => c.abort()); }
     $('#input').value = ''; state.rows = [];
+    state.expandedAll = false; $('#expandBtn').textContent = 'Expand all';
     $('#prog').style.width = '0'; $('#progText').textContent = 'Idle.';
     $('#statsCard').hidden = true; renderRows(); $('#input').focus();
   });
@@ -1690,7 +1772,7 @@ function bind() {
   $('#dlJson').addEventListener('click', exportJson);
   $('#copyDefanged').addEventListener('click', e => copyDefanged(e.currentTarget));
   $$('#srcRow [data-preset]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.preset)));
-  $('#clearLog').addEventListener('click', () => { $('#log').innerHTML = ''; });
+  $('#clearLog').addEventListener('click', () => { $('#log').textContent = ''; });
   $('#themeBtn').addEventListener('click', () =>
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
   const dlg = $('#toolsDialog');
