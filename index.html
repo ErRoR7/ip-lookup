@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src https:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src https:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="description" content="IP / domain / URL lookup and enrichment for SOC analysts. Geo, RDAP, DNS, certificate transparency, BGP — no API keys.">
 <title>IP Lookup — enrich</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%8D%3C/text%3E%3C/svg%3E">
@@ -461,7 +461,7 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
   </div>
 </dialog>
 
-<script>
+<script data-cfasync="false">
 'use strict';
 /* ================================================================
    IP Lookup & Enrich — SOC-style single file.
@@ -1955,7 +1955,7 @@ function bind() {
     if (cp) copyText(cp.dataset.copycode, cp);
   });
 }
-document.addEventListener('DOMContentLoaded', () => {
+function init() {
   try {
     const t = localStorage.getItem('iplookup:theme');
     setTheme(t || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
@@ -1964,7 +1964,9 @@ document.addEventListener('DOMContentLoaded', () => {
   pruneCache();
   renderRows();
   log('inf', 'Ready. Paste indicators and hit Lookup & Enrich (Ctrl+Enter).');
-});
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
 </script>
 </body>
 </html>
