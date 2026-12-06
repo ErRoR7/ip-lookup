@@ -22,13 +22,14 @@ keyless, browser-direct sources. No backend, no API keys, no build step.
 - **CISA KEV cross-check** — Shodan-reported CVEs matched against the CISA
   Known Exploited Vulnerabilities catalog, flagged red.
 - **Outbound pivots** — one-click links to VirusTotal, MalwareBazaar, Triage
-  (hashes), AbuseIPDB, GreyNoise, OTX, Talos, Shodan, Censys, and more.
-- **Export** — CSV (formula-injection safe) and JSON; all rendering is
-  XSS-safe.
-- **Local state** — 24h `localStorage` cache, lookup history, light/dark
-  themes. Zero external JS/CSS dependencies.
-- **Extras** — Windows tools modal, Ctrl+Enter to run, activity log, progress
-  bar, filterable results table with expandable detail rows.
+  (hashes), AbuseIPDB, GreyNoise, OTX, Shodan, Censys, RIPEstat, HE BGP,
+  PeeringDB, urlscan, and crt.sh (plus footer links to Talos and other tools).
+- **Export** — CSV (formula-injection safe, including VPN/Tor/tags) and JSON;
+  all rendering is XSS-safe.
+- **Local state** — 24h `localStorage` cache, light/dark themes. Zero JS
+  dependencies or build step.
+- **Extras** — Windows tools modal, Ctrl+Enter to run, activity log, live
+  progress bar, sortable and filterable results table with expandable detail rows.
 
 ## Enrichment sources (all keyless)
 

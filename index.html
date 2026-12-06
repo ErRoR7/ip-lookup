@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src https:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="description" content="IP / domain / URL lookup and enrichment for SOC analysts. Geo, RDAP, DNS, certificate transparency, BGP — no API keys.">
 <title>IP Lookup — enrich</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%8D%3C/text%3E%3C/svg%3E">
@@ -17,7 +17,7 @@
   --bg:#2b2622; --bg2:#383330; --bg3:#211d1a; --line:#3f3a36;
   --fg:#f7f5f0; --muted:#aea69c; --accent:#f7f5f0; --accent2:#dad2c1;
   --on-primary:#2b2622;
-  --ok:#3ecf8e; --warn:#f2c14e; --bad:#ff6b6b;
+  --ok:#3ecf8e; --warn:#f2c14e; --bad:#ff6b6b; --purple:#b48cff;
   --mono:"DM Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
   color-scheme:dark;
 }
@@ -25,7 +25,7 @@
   --bg:#f7f5f0; --bg2:#fffdf8; --bg3:#efe9e0; --line:#ddd5c8;
   --fg:#2b2622; --muted:#6f675c; --accent:#2b2622; --accent2:#575046;
   --on-primary:#f7f5f0;
-  --ok:#0d7a4f; --warn:#9a6a00; --bad:#c92a2a;
+  --ok:#0d7a4f; --warn:#9a6a00; --bad:#c92a2a; --purple:#6b46c1;
   color-scheme:light;
 }
 *{box-sizing:border-box}
@@ -40,6 +40,7 @@ header h1 span{color:var(--muted);font-family:"Instrument Serif",Georgia,serif;f
 .badge{font-size:11px;color:var(--muted);border:1px solid var(--line);padding:2px 8px;border-radius:2px;white-space:nowrap}
 .spacer{flex:1}
 button,select,input{font:inherit;font-size:13px;color:var(--fg);background:var(--bg3);border:1px solid var(--line);border-radius:3px;padding:7px 12px;outline:none}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible,th[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button{cursor:pointer;transition:border-color .12s,color .12s,filter .12s}
 button:hover{border-color:var(--accent);color:var(--fg)}
 [data-theme="light"] button:hover{color:var(--fg)}
@@ -79,8 +80,12 @@ table{width:100%;border-collapse:collapse;font-size:12.8px;min-width:980px}
 thead th{
   text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-family:var(--mono);font-weight:400;
   padding:9px 12px;border-bottom:1px solid var(--line);background:var(--bg3);
-  position:sticky;top:0;white-space:nowrap;
+  position:sticky;top:0;z-index:2;white-space:nowrap;
 }
+thead th.sortable{cursor:pointer;user-select:none}
+thead th.sortable:hover{color:var(--fg)}
+thead th.sortable[aria-sort="ascending"]::after{content:" ▲";font-size:9px;color:var(--accent)}
+thead th.sortable[aria-sort="descending"]::after{content:" ▼";font-size:9px;color:var(--accent)}
 tbody td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 tbody tr:hover td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
 tbody tr.detail td{background:var(--bg3)}
@@ -92,7 +97,7 @@ td.mono,.mono{font-family:var(--mono);font-size:12px}
 .type-ip{border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--accent)}
 .type-domain{border-color:color-mix(in srgb,var(--accent2) 55%,transparent);color:var(--accent2)}
 .type-url{border-color:color-mix(in srgb,var(--warn) 55%,transparent);color:var(--warn)}
-.type-hash{border-color:color-mix(in srgb,#b48cff 55%,transparent);color:#b48cff}
+.type-hash{border-color:color-mix(in srgb,var(--purple) 55%,transparent);color:var(--purple)}
 .type-asn{border-color:color-mix(in srgb,var(--ok) 55%,transparent);color:var(--ok)}
 .risk{display:inline-block;min-width:38px;text-align:center;font-weight:500;font-size:12px;border-radius:2px;
   padding:3px 8px;border:1px solid var(--line);font-family:var(--mono)}
@@ -129,7 +134,7 @@ td.mono,.mono{font-family:var(--mono);font-size:12px}
 .tag.red{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent)}
 .tag.amber{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)}
 .tag.blue{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
-.tag.purple{color:#b48cff;border-color:color-mix(in srgb,#b48cff 55%,transparent);background:color-mix(in srgb,#b48cff 8%,transparent)}
+.tag.purple{color:var(--purple);border-color:color-mix(in srgb,var(--purple) 55%,transparent);background:color-mix(in srgb,var(--purple) 8%,transparent)}
 .copy-btn{background:none;border:1px solid var(--line);border-radius:3px;color:var(--muted);font-size:11px;padding:3px 9px;margin-left:8px}
 .copy-btn:hover{color:var(--fg);border-color:var(--accent)}
 footer.site{margin-top:26px}
@@ -233,8 +238,14 @@ dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
     <div class="table-wrap">
       <table aria-label="Enrichment results">
         <thead><tr>
-          <th style="width:34px"></th><th>Indicator</th><th>Risk</th><th>Location</th><th>ASN</th>
-          <th>Organization</th><th>PTR / DNS</th><th>Enriched</th>
+          <th style="width:34px"></th>
+          <th class="sortable" data-sort="indicator" tabindex="0" aria-sort="none">Indicator</th>
+          <th class="sortable" data-sort="score" tabindex="0" aria-sort="none">Risk</th>
+          <th class="sortable" data-sort="location" tabindex="0" aria-sort="none">Location</th>
+          <th class="sortable" data-sort="asn" tabindex="0" aria-sort="none">ASN</th>
+          <th class="sortable" data-sort="org" tabindex="0" aria-sort="none">Organization</th>
+          <th class="sortable" data-sort="ptr" tabindex="0" aria-sort="none">PTR / DNS</th>
+          <th>Enriched</th>
         </tr></thead>
         <tbody id="tbody"><tr><td colspan="8" class="muted" style="text-align:center;padding:26px">No results yet — paste indicators above and hit Lookup.</td></tr></tbody>
       </table>
@@ -535,6 +546,35 @@ function isIPv6(ip) {
 }
 const isIP = (s) => isIPv4(s) || isIPv6(s);
 
+function parseIPv6Groups(ip) {
+  const addr = String(ip || '').toLowerCase().split('%')[0];
+  if (!isIPv6(addr)) return null;
+  const parsePart = (part) => {
+    if (!part) return [];
+    const out = [];
+    const segs = part.split(':');
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i];
+      if (i === segs.length - 1 && isIPv4(s)) {
+        const o = s.split('.').map(Number);
+        out.push((o[0] << 8) | o[1], (o[2] << 8) | o[3]);
+      } else {
+        out.push(parseInt(s, 16));
+      }
+    }
+    return out;
+  };
+  if (addr.includes('::')) {
+    const [head, tail] = addr.split('::');
+    const h = parsePart(head), t = parsePart(tail);
+    const fill = 8 - h.length - t.length;
+    if (fill < 1) return null;
+    return [...h, ...new Array(fill).fill(0), ...t];
+  }
+  const g = parsePart(addr);
+  return g.length === 8 ? g : null;
+}
+
 function classifyIP(ip) {
   if (isIPv4(ip)) {
     const p = ip.split('.').map(Number), a = p[0], b = p[1], c = p[2];
@@ -542,24 +582,29 @@ function classifyIP(ip) {
     if (a === 127) return 'Loopback';
     if (a === 169 && b === 254) return 'Link-local';
     if (a === 100 && b >= 64 && b <= 127) return 'Carrier-grade NAT (RFC 6598)';
+    if (a === 192 && b === 0 && c === 0) return 'IETF Protocol Assignments';
     if ((a === 192 && b === 0 && c === 2) || (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113))
       return 'Documentation (RFC 5737)';
+    if (a === 198 && (b === 18 || b === 19)) return 'Benchmarking (RFC 2544)';
     if (ip === '0.0.0.0' || a === 0) return 'Unspecified';
     if (ip === '255.255.255.255') return 'Broadcast';
     if (a >= 224 && a <= 239) return 'Multicast';
     if (a >= 240) return 'Reserved';
     return 'public';
   }
-  const low = ip.toLowerCase().split('%')[0];
-  if (low === '::1' || /^(?:0{1,4}:){7}0{0,3}1$/.test(low)) return 'Loopback';
-  if (low === '::' || /^(?:0{1,4}:){7}0{1,4}$/.test(low)) return 'Unspecified';
-  if (low.startsWith('::ffff:')) return 'IPv4-mapped IPv6 (RFC 4291)';
-  const g = low.split(':');
-  const firstGroup = parseInt(g[0] || '0', 16);
-  if (firstGroup >= 0xfc00 && firstGroup <= 0xfdff) return 'Private (ULA, RFC 4193)';
-  if (firstGroup >= 0xfe80 && firstGroup <= 0xfebf) return 'Link-local';
-  if (firstGroup === 0x2001 && parseInt(g[1] || '0', 16) === 0x0db8) return 'Documentation (RFC 3849)';
-  if (firstGroup >= 0xff00) return 'Multicast';
+  const g = parseIPv6Groups(ip);
+  if (!g) return 'Invalid IPv6';
+  const z5 = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0;
+  if (z5 && g[5] === 0 && g[6] === 0 && g[7] === 0) return 'Unspecified';
+  if (z5 && g[5] === 0 && g[6] === 0 && g[7] === 1) return 'Loopback';
+  if (z5 && g[5] === 0xffff) return 'IPv4-mapped IPv6 (RFC 4291)';
+  if (g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0xffff && g[5] === 0) return 'IPv4-translated IPv6 (RFC 2765)';
+  if (z5 && g[5] === 0) return 'IPv4-compatible IPv6 (deprecated)';
+  if (g[0] === 0x0064 && g[1] === 0xff9b && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) return 'NAT64 (RFC 6052)';
+  if (g[0] >= 0xfc00 && g[0] <= 0xfdff) return 'Private (ULA, RFC 4193)';
+  if (g[0] >= 0xfe80 && g[0] <= 0xfebf) return 'Link-local';
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return 'Documentation (RFC 3849)';
+  if (g[0] >= 0xff00) return 'Multicast';
   return 'public';
 }
 // Reserved / internal hostnames that must never be leaked to third-party APIs
@@ -575,11 +620,14 @@ function classifyHost(host) {
 function refang(s) {
   return s
     .replace(/hxxps/gi, 'https').replace(/hxxp/gi, 'http')
+    .replace(/\[:\]/g, ':')
     .replace(/\[\.\]/g, '.').replace(/\(\.\)/g, '.').replace(/\{\.\}/g, '.')
     .replace(/\[dot\]/gi, '.').replace(/\[at\]/gi, '@').replace(/\[@\]/g, '@');
 }
 const DOMAIN_RE = /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63})\b/gi;
 const URL_RE = /https?:\/\/(?:\[[0-9a-fA-F:]+\][^\s<>"')\]]*|[^\s<>"')\]]+)/gi;
+// Common non-TLD file extensions seen in pasted EDR/firewall/proxy logs
+const FILE_EXT_RE = /\.(?:exe|dll|sys|msi|bat|cmd|ps1|psm1|vbs|vbe|wsf|scr|cpl|lnk|jar|war|ear|elf|dylib|so|bin|dat|tmp|bak|log|txt|csv|tsv|json|jsonl|xml|yaml|yml|toml|ini|cfg|conf|env|pdf|doc|docx|xls|xlsx|ppt|pptx|rtf|odt|png|jpg|jpeg|gif|webp|bmp|ico|svg|mp3|mp4|wav|avi|mkv|tar|gz|tgz|bz2|xz|7z|rar|iso|img|dmg|pkg|deb|rpm|html|htm|css|scss|less|js|mjs|cjs|ts|tsx|jsx|py|pyc|rb|go|rs|java|class|php|asp|aspx|jsp|sh|bash|zsh|sql|sqlite|db|pcap|pcapng|evtx|dmp|pem|crt|cer|key|pfx|p12)$/i;
 function extractIndicators(text) {
   const clean = $('#optRefang').checked ? refang(text) : text;
   const found = [];
@@ -599,27 +647,29 @@ function extractIndicators(text) {
   for (const m of clean.matchAll(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g)) {
     if (isIPv4(m[0]) && !urlHosts.has(m[0])) add('ip', m[0]);
   }
-  // IPv6 (candidate then strict-validate; skip IPs already captured as a URL host)
+  // IPv6 (candidate then strict-validate; preserve leading/trailing "::", normalize lowercase)
   for (const m of clean.matchAll(/(?<![0-9a-zA-Z:.])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F:.]{1,45}(?![0-9a-zA-Z:.])/g)) {
-    const cand = m[0].replace(/^[.:]+|[.:]+$/, '');
-    if (isIPv6(cand) && !urlHosts.has(cand.toLowerCase())) add('ip', cand);
+    const cand = m[0].replace(/^\.+|\.+$/g, '').replace(/^:(?!:)|(?<!:):$/g, '').toLowerCase();
+    if (isIPv6(cand) && !urlHosts.has(cand)) add('ip', cand);
   }
   // file hashes: MD5 (32), SHA-1 (40), SHA-256 (64) hex
   for (const m of clean.matchAll(/(?<![0-9a-zA-Z])[0-9a-fA-F]{32}(?![0-9a-zA-Z])|(?<![0-9a-zA-Z])[0-9a-fA-F]{40}(?![0-9a-zA-Z])|(?<![0-9a-zA-Z])[0-9a-fA-F]{64}(?![0-9a-zA-Z])/g)) {
     add('hash', m[0].toLowerCase());
   }
-  // ASNs: AS15169
+  // ASNs: AS15169 (valid 32-bit ASN range 1..4294967295)
   for (const m of clean.matchAll(/(?<![0-9a-zA-Z])AS(\d{1,10})(?![0-9a-zA-Z])/gi)) {
-    add('asn', 'AS' + m[1]);
+    const num = Number(m[1]);
+    if (num >= 1 && num <= 4294967295) add('asn', 'AS' + num);
   }
-  // bare domains (skip hosts already captured via URLs and anything with a port)
+  // bare domains (skip hosts already captured via URLs, email local-parts, and common filenames)
   // strip matched URLs first so domains inside paths/query strings aren't
   // double-counted as standalone indicators (e.g. ?next=evil.org)
-  const noUrlText = clean.replace(URL_RE, ' ');
+  const noUrlText = clean.replace(URL_RE, ' ').replace(/[^\s<>"'()@]+@/g, ' ');
   for (const m of noUrlText.matchAll(DOMAIN_RE)) {
     const d = m[0].toLowerCase();
     if (urlHosts.has(d)) continue;
     if (/^\d+\.\d+$/.test(d)) continue;
+    if (FILE_EXT_RE.test(d)) continue;
     add('domain', d);
   }
   return found;
@@ -935,13 +985,14 @@ async function enrichPdns(target, isIp, signal) {
     if (/api count exceeded/i.test(txt)) return { quota: true, records: [], count: 0 };
     if (/^\s*(error|no records)/i.test(txt)) return { records: [], count: 0 };
     const records = [];
+    let count = 0;
     for (const line of txt.split(/\r?\n/)) {
       const parts = line.trim().split(',');
       if (!parts[0]) continue;
-      records.push(parts[1] && !isIp ? `${parts[0]} (${parts[1]})` : parts[0]);
-      if (records.length >= 20) break;
+      count++;
+      if (records.length < 20) records.push(parts[1] && !isIp ? `${parts[0]} (${parts[1]})` : parts[0]);
     }
-    return { records, count: records.length };
+    return { records, count };
   });
   if (!data.quota) cacheSet('pdns:' + target, data);
   return data;
@@ -962,14 +1013,21 @@ function dnsblVerdict(answers) {
 }
 async function enrichDnsbl(ip, signal) {
   if (!isIPv4(ip)) return { skipped: 'IPv4 only' };
+  const ck = cacheGet('dnsbl:' + ip);
+  if (ck) return { ...ck, _cached: true };
   const rev = ip.split('.').reverse().join('.');
   const lists = await Promise.all(DNSBLS.map(async ([zone, name]) => {
     try {
       const ans = await timed(`DNSBL ${name} ${ip}`, () => dohQuery(`${rev}.${zone}`, 'A', signal));
       return { name, verdict: dnsblVerdict(ans) };
-    } catch { return { name, verdict: 'error' }; }
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      return { name, verdict: 'error' };
+    }
   }));
-  return { lists };
+  const data = { lists };
+  if (lists.some(l => l.verdict !== 'error')) cacheSet('dnsbl:' + ip, data);
+  return data;
 }
 
 /* ---------------- enrichment: domain RDAP (keyless) ---------------- */
@@ -977,16 +1035,24 @@ async function enrichDomainRdap(domain, signal) {
   const ck = cacheGet('rdap-dom:' + domain);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`RDAP ${domain}`, async () => {
-    const r = await trackedFetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`, {}, signal);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const j = await r.json();
-    const out = { registrar: '', created: '', expires: '', handle: j.handle || '' };
-    for (const e of j.entities || []) {
-      if ((e.roles || []).includes('registrar') && !out.registrar) out.registrar = vcardProp(e, 'fn');
+    // RDAP indexes registrable domains, not subdomains — walk up labels on 404.
+    const labels = domain.split('.');
+    let r = null, queried = domain;
+    for (let i = 0; i <= Math.max(0, labels.length - 2); i++) {
+      queried = labels.slice(i).join('.');
+      r = await trackedFetch(`https://rdap.org/domain/${encodeURIComponent(queried)}`, {}, signal);
+      if (r.status !== 404 || i === labels.length - 2) break;
     }
-    for (const ev of j.events || []) {
-      if (ev.eventAction === 'registration' && ev.eventDate) out.created = ev.eventDate.slice(0, 10);
-      if (ev.eventAction === 'expiration' && ev.eventDate) out.expires = ev.eventDate.slice(0, 10);
+    if (!r || !r.ok) throw new Error(`HTTP ${r ? r.status : 'error'}`);
+    const j = await r.json();
+    const out = { registrar: '', created: '', expires: '', handle: j.handle || '', queried: queried !== domain ? queried : '' };
+    for (const e of Array.isArray(j.entities) ? j.entities : []) {
+      const roles = Array.isArray(e.roles) ? e.roles : [];
+      if (roles.includes('registrar') && !out.registrar) out.registrar = vcardProp(e, 'fn');
+    }
+    for (const ev of Array.isArray(j.events) ? j.events : []) {
+      if (ev.eventAction === 'registration' && ev.eventDate) out.created = String(ev.eventDate).slice(0, 10);
+      if (ev.eventAction === 'expiration' && ev.eventDate) out.expires = String(ev.eventDate).slice(0, 10);
     }
     return out;
   });
@@ -1032,8 +1098,8 @@ async function getKev() {
         const r = await trackedFetch('https://www.cisa.gov/sites/default/files/csv/known_exploited_vulnerabilities.csv', {}, signal);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const text = await r.text();
-        const lines = text.split('\n');
-        const header = lines[0].toLowerCase().split(',');
+        const lines = text.split(/\r?\n/);
+        const header = lines[0].toLowerCase().split(',').map(s => s.trim());
         let idx = header.indexOf('cveid');
         if (idx < 0) idx = 0;
         const out = [];
@@ -1197,11 +1263,10 @@ function computeTags(row) {
 }
 
 /* ---------------- state ---------------- */
-const state = { rows: [], running: false, stopFlag: false, expandedAll: false };
-const srcOn = (id) => $('#' + id).checked;
+const state = { rows: [], viewRows: [], running: false, stopFlag: false, runId: 0, expandedAll: false, sortKey: '', sortDir: 'asc' };
 
 /* ---------------- per-indicator enrichment ---------------- */
-async function enrichIndicator(item, onProgress) {
+async function enrichIndicator(item) {
   const row = {
     indicator: item.value, type: item.type,
     ip: '', hostname: '', special: '', enrich: {}, errors: [],
@@ -1217,7 +1282,6 @@ async function enrichIndicator(item, onProgress) {
     const settled = await Promise.allSettled(jobs.splice(0).map(async ([key, fn]) => {
       try { return { key, data: await fn() }; }
       catch (e) { return { key, error: e.message || String(e) }; }
-      finally { onProgress(); }
     }));
     for (const st of settled) {
       const { key, data, error } = st.value;
@@ -1268,9 +1332,12 @@ async function enrichIndicator(item, onProgress) {
       const hostIsIp = isIP(row.hostname);
       const hostPublic = hostIsIp ? classifyIP(row.hostname) === 'public' : classifyHost(row.hostname) === 'public';
       if (need('srcUrlscan') && hostPublic) {
+        // Strip credentials, query string, and fragment before querying urlscan.io (OpSec)
         const cleanUrl = new URL(u.href);
         cleanUrl.username = '';
         cleanUrl.password = '';
+        cleanUrl.search = '';
+        cleanUrl.hash = '';
         add('urlscan', (s) => enrichUrlscan(cleanUrl.href, 'url', s));
       }
       item = hostIsIp
@@ -1319,25 +1386,22 @@ async function enrichIndicator(item, onProgress) {
         }
       }
     }
-    // ---- CISA KEV cross-check on Shodan CVEs (best-effort, cached) ----
+    // ---- CISA KEV + Tor exit cross-checks (parallel, best-effort, cached) ----
+    const postTasks = [];
     const _vulns = row.enrich.shodan?.vulns || [];
     if (_vulns.length) {
-      try {
-        const kev = await getKev();
-        row.enrich.kev = _vulns.filter(v => kev.has(String(v).toUpperCase()));
-      } catch { /* best-effort */ }
-      onProgress();
+      postTasks.push(getKev()
+        .then(kev => { row.enrich.kev = _vulns.filter(v => kev.has(String(v).toUpperCase())); })
+        .catch(() => { /* best-effort */ }));
     }
-    // ---- tor exit check (shared cached list; failure degrades silently after first log) ----
     if (need('srcTor') && row.ip && isIPv4(row.ip)) {
-      try {
-        const exits = await getTorExits();
-        if (exits.has(row.ip)) row.enrich.tor = true;
-      } catch (e) {
-        if (!getTorExits._failed) { getTorExits._failed = true; log('err', `Tor exit list unavailable: ${e.message}`); }
-      }
-      onProgress();
+      postTasks.push(getTorExits()
+        .then(exits => { row.enrich.tor = exits.has(row.ip); })
+        .catch(e => {
+          if (!getTorExits._failed) { getTorExits._failed = true; log('err', `Tor exit list unavailable: ${e.message}`); }
+        }));
     }
+    if (postTasks.length) await Promise.all(postTasks);
   } catch (e) {
     row.errors.push(e.message);
   }
@@ -1391,15 +1455,28 @@ function ptrOf(r) {
   return '';
 }
 function srcDots(r) {
-  const defs = [['geo', 'Geo'], ['rdap', 'RDAP'], ['rdapDom', 'RDAP'], ['ptr', 'PTR'], ['dns', 'DNS'],
-    ['ct', 'CT'], ['bgp', 'BGP'], ['shodan', 'Shodan'], ['urlscan', 'urlscan'], ['pdns', 'pDNS'],
-    ['dnsbl', 'DNSBL'], ['iplogs', 'VPN']];
+  if (r.type === 'hash') return '<span class="muted small">pivots only</span>';
+  let defs;
+  if (r.type === 'asn') {
+    defs = [['asnInfo', 'ASN']];
+  } else if (r.type === 'ip' || (r.type === 'url' && isIP(r.hostname))) {
+    defs = [['geo', 'Geo'], ['rdap', 'RDAP'], ['ptr', 'PTR'], ['bgp', 'BGP'],
+      ['shodan', 'Shodan'], ['urlscan', 'urlscan'], ['pdns', 'pDNS'],
+      ['dnsbl', 'DNSBL'], ['iplogs', 'VPN'], ['tor', 'Tor']];
+  } else {
+    defs = [['dns', 'DNS'], ['rdapDom', r.ip ? 'Dom RDAP' : 'RDAP'], ['ct', 'CT'],
+      ['urlscan', 'urlscan'], ['pdns', 'pDNS']];
+    if (r.ip) {
+      defs.push(['geo', 'Geo'], ['rdap', 'IP RDAP'], ['ptr', 'PTR'], ['bgp', 'BGP'],
+        ['shodan', 'Shodan'], ['dnsbl', 'DNSBL'], ['iplogs', 'VPN'], ['tor', 'Tor']);
+    }
+  }
   return defs.map(([k, label]) => {
     const err = r.errors.find(e => e.startsWith(k + ':'));
     if (err) return `<span class="src-key" title="${esc(err)}"><span class="src-dot src-fail"></span>${label}</span>`;
     if (!(k in r.enrich)) return `<span class="src-key" title="${label} not run"><span class="src-dot src-skip"></span>${label}</span>`;
     if (r.enrich[k]?.skipped) return `<span class="src-key" title="${label} skipped (${esc(r.enrich[k].skipped)})"><span class="src-dot src-skip"></span>${label}</span>`;
-    return `<span class="src-key" title="${label}${r.enrich[k]._cached ? ' (cached)' : ''}"><span class="src-dot src-ok"></span>${label}</span>`;
+    return `<span class="src-key" title="${label}${r.enrich[k]?._cached ? ' (cached)' : ''}"><span class="src-dot src-ok"></span>${label}</span>`;
   }).join('');
 }
 function kv(label, value) {
@@ -1423,12 +1500,26 @@ function detailHtml(r) {
       ${kv('Holder', r.enrich.asnInfo.holder)}${kv('Announced', r.enrich.asnInfo.announced ? 'yes' : 'no')}
       ${kv('Prefixes', (r.enrich.asnInfo.prefixes || []).concat(r.enrich.asnInfo.prefixTotal > 10 ? [`… +${r.enrich.asnInfo.prefixTotal - 10} more`] : []))}
     </dl></div>` : '';
-  const pivotList = r.type === 'hash' ? HINTEL.map(([n, f]) => [n, f(r.indicator)])
-    : r.type === 'asn' ? AINTEL.map(([n, f]) => [n, f(r.indicator)])
-    : (r.type === 'ip' || r.ip ? INTEL.map(([n, f]) => [n, f(r.ip || r.indicator)])
-      : DINTEL.map(([n, f]) => [n, f(r.hostname || r.indicator)]));
-  const pivots = pivotList
+  const mkLinks = (list) => list
     .map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(n)}</a>`).join('');
+  let pivotsHtml = '';
+  if (r.type === 'hash') {
+    pivotsHtml = `<div class="pivots">${mkLinks(HINTEL.map(([n, f]) => [n, f(r.indicator)]))}</div>`;
+  } else if (r.type === 'asn') {
+    pivotsHtml = `<div class="pivots">${mkLinks(AINTEL.map(([n, f]) => [n, f(r.indicator)]))}</div>`;
+  } else if (r.type === 'ip' || (r.type === 'url' && isIP(r.hostname))) {
+    pivotsHtml = `<div class="pivots">${mkLinks(INTEL.map(([n, f]) => [n, f(r.ip || r.indicator)]))}</div>`;
+  } else {
+    const domLinks = mkLinks(DINTEL.map(([n, f]) => [n, f(r.hostname || r.indicator)]));
+    pivotsHtml = `<div class="pivots">${domLinks}</div>`;
+    if (r.ip) {
+      const ipLinks = mkLinks(INTEL.map(([n, f]) => [n, f(r.ip)]));
+      pivotsHtml += `<div class="muted small" style="margin-top:8px">Resolved IP (${esc(r.ip)})</div><div class="pivots">${ipLinks}</div>`;
+    }
+  }
+  const pdnsRecs = Array.isArray(r.enrich.pdns?.records) ? r.enrich.pdns.records : [];
+  const pdnsTotal = Number(r.enrich.pdns?.count) || 0;
+  const pdnsList = pdnsRecs.concat(pdnsTotal > pdnsRecs.length ? [`… +${pdnsTotal - pdnsRecs.length} more`] : []);
   return `<div class="detail-grid">
     ${hashBox}${asnBox}
     ${g ? `<div class="detail-box"><h4>Geo / ASN ${g._cached ? '(cached)' : ''}</h4><dl>
@@ -1469,15 +1560,16 @@ function detailHtml(r) {
     ${r.enrich.urlscan ? `<div class="detail-box"><h4>urlscan.io (${Number(r.enrich.urlscan.total) || 0} total scans)</h4><dl>
       ${(Array.isArray(r.enrich.urlscan.scans) ? r.enrich.urlscan.scans : []).map(x => kvHtml(x.time, `<a href="https://urlscan.io/result/${esc(encodeURIComponent(x.id || ''))}/" target="_blank" rel="noopener noreferrer">${esc(String(x.url || '').slice(0, 60))}</a>`)).join('') || kv('Note', 'no scans found')}
     </dl></div>` : ''}
-    ${r.enrich.pdns ? `<div class="detail-box"><h4>Passive DNS (${Number(r.enrich.pdns.count) || 0} records)</h4><dl>
-      ${r.enrich.pdns.quota ? kv('Note', 'hackertarget daily quota exceeded — try again later') : kv('Recent', r.enrich.pdns.records)}
+    ${r.enrich.pdns ? `<div class="detail-box"><h4>Passive DNS (${pdnsTotal} records)</h4><dl>
+      ${r.enrich.pdns.quota ? kv('Note', 'hackertarget daily quota exceeded — try again later') : kv('Recent', pdnsList)}
     </dl></div>` : ''}
-    ${r.enrich.dnsbl ? `<div class="detail-box"><h4>DNSBL</h4><dl>
+    ${r.enrich.dnsbl ? `<div class="detail-box"><h4>DNSBL ${r.enrich.dnsbl._cached ? '(cached)' : ''}</h4><dl>
       ${(Array.isArray(r.enrich.dnsbl.lists) ? r.enrich.dnsbl.lists : []).map(l => kv(l.name, l.verdict === 'listed' ? '⚠ LISTED' : l.verdict)).join('') || kv('Note', r.enrich.dnsbl.skipped || '')}
     </dl></div>` : ''}
     ${r.enrich.rdapDom ? `<div class="detail-box"><h4>Domain RDAP ${r.enrich.rdapDom._cached ? '(cached)' : ''}</h4><dl>
-      ${kv('Registrar', r.enrich.rdapDom.registrar)}${kv('Created', r.enrich.rdapDom.created)}
-      ${kv('Expires', r.enrich.rdapDom.expires)}${kv('Handle', r.enrich.rdapDom.handle)}
+      ${kv('Queried', r.enrich.rdapDom.queried)}${kv('Registrar', r.enrich.rdapDom.registrar)}
+      ${kv('Created', r.enrich.rdapDom.created)}${kv('Expires', r.enrich.rdapDom.expires)}
+      ${kv('Handle', r.enrich.rdapDom.handle)}
     </dl></div>` : ''}
     ${r.enrich.iplogs ? `<div class="detail-box"><h4>VPN / Proxy (IPLogs) ${r.enrich.iplogs._cached ? '(cached)' : ''}</h4><dl>
       ${kv('Verdict', r.enrich.iplogs.verdict)}${kv('Score', r.enrich.iplogs.score)}
@@ -1486,7 +1578,7 @@ function detailHtml(r) {
     </dl></div>` : ''}
     ${r.enrich.tor ? `<div class="detail-box"><h4>Tor</h4><dl>${kv('Exit node', 'YES — this IP is a current Tor exit')}</dl></div>` : ''}
     ${r.errors.length ? `<div class="detail-box"><h4>Errors</h4><dl>${kv('Failed', r.errors)}</dl></div>` : ''}
-    <div class="detail-box"><h4>Pivots</h4><div class="pivots">${pivots}</div>
+    <div class="detail-box"><h4>Pivots</h4>${pivotsHtml}
       <div style="margin-top:8px"><button class="copy-btn" data-copy="${esc(r.indicator)}">Copy indicator</button>
       <span class="muted small">enriched in ${Number(r.ms) || 0}ms</span></div>
     </div>
@@ -1504,9 +1596,27 @@ function rowMatches(r) {
     ...(r.tags || []).map(x => x.t)].filter(Boolean).join(' ').toLowerCase();
   return q.split(/\s+/).every(tok => hay.includes(tok));
 }
+function sortValue(r, key) {
+  if (key === 'score') return r.score || 0;
+  if (key === 'indicator') return (r.indicator || '').toLowerCase();
+  if (key === 'location') return locOf(r).toLowerCase();
+  if (key === 'asn') return parseInt(asnOf(r).replace(/^AS/i, ''), 10) || 0;
+  if (key === 'org') return orgOf(r).toLowerCase();
+  if (key === 'ptr') return ptrOf(r).toLowerCase();
+  return '';
+}
 function renderRows() {
   const tb = $('#tbody');
   const rows = state.rows.filter(rowMatches);
+  if (state.sortKey) {
+    const dir = state.sortDir === 'desc' ? -1 : 1;
+    rows.sort((a, b) => {
+      const av = sortValue(a, state.sortKey), bv = sortValue(b, state.sortKey);
+      if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+      return String(av).localeCompare(String(bv)) * dir;
+    });
+  }
+  state.viewRows = rows;
   if (!rows.length) {
     tb.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center;padding:26px">${
       state.rows.length ? 'No rows match the current filters.' : 'No results yet — paste indicators above and hit Lookup.'}</td></tr>`;
@@ -1527,20 +1637,11 @@ function renderRows() {
         <td>${srcDots(r)}</td>
       </tr>
       <tr class="detail" data-d="${i}" ${r._open ? '' : 'hidden'}>
-        <td></td><td colspan="7">${detailHtml(r)}</td>
+        <td></td><td colspan="7">${r._open ? detailHtml(r) : ''}</td>
       </tr>`).join('');
   }
   const shown = rows.length, total = state.rows.length;
   $('#rowCount').textContent = total ? `Showing ${shown} of ${total} indicator${total === 1 ? '' : 's'}` : '';
-  // wire expanders + copy buttons
-  $$('#tbody [data-exp]').forEach(b => b.addEventListener('click', () => {
-    const i = +b.dataset.exp, r = rows[i];
-    r._open = !r._open;
-    $(`#tbody [data-d="${i}"]`).hidden = !r._open;
-    b.textContent = r._open ? '▾' : '▸';
-    b.setAttribute('aria-expanded', r._open ? 'true' : 'false');
-  }));
-  $$('#tbody [data-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.copy, b)));
 }
 function renderStats() {
   const rows = state.rows;
@@ -1573,6 +1674,7 @@ function renderStats() {
 
 /* ---------------- export ---------------- */
 const csvCell = (v) => {
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
   let s = String(v ?? '');
   if (/^[=+\-@\t\r\n]|^\s+[=+\-@]/.test(s)) s = "'" + s;
   return `"${s.replace(/"/g, '""')}"`;
@@ -1595,16 +1697,20 @@ function exportCsv() {
     'country_code', 'lat', 'lon', 'asn', 'isp', 'org', 'timezone', 'ptr',
     'rdap_netblock', 'rdap_abuse', 'bgp_prefixes', 'shodan_ports', 'shodan_cves',
     'urlscan_total', 'dnsbl', 'registrar', 'domain_created',
+    'vpn_provider', 'vpn_verdict', 'tor_exit', 'tags',
     'risk_score', 'kev_cves', 'hash_type', 'asn_holder', 'errors'];
   const lines = state.rows.map(r => {
     const g = r.enrich.geo || {}, rd = r.enrich.rdap || {}, bgp = r.enrich.bgp || {};
     const sh = r.enrich.shodan || {}, us = r.enrich.urlscan || {}, rd2 = r.enrich.rdapDom || {};
+    const il = r.enrich.iplogs || {};
     const dnsbl = (r.enrich.dnsbl?.lists || []).map(l => `${l.name}:${l.verdict}`).join('; ');
     return [r.indicator, r.type, r.ip, r.hostname, r.special, g.city, g.region, g.country,
-      g.countryCode, g.lat, g.lon, g.asn, g.isp, g.org, g.timezone,
+      g.countryCode, g.lat, g.lon, asnOf(r), g.isp, orgOf(r), g.timezone,
       r.enrich.ptr?.ptr || '', rd.netblock || '', rd.abuseEmail || '',
       (bgp.prefixes || []).join('; '), (sh.ports || []).join('; '), (sh.vulns || []).join('; '),
-      us.total || '', dnsbl, rd2.registrar || '', rd2.created || '',
+      us.total ?? '', dnsbl, rd2.registrar || '', rd2.created || '',
+      il.vpnProvider || '', il.verdict || '', r.enrich.tor ? 'yes' : '',
+      (r.tags || []).map(t => t.t).join('; '),
       r.score || 0, (r.enrich.kev || []).join('; '), r.hashType || '',
       r.enrich.asnInfo?.holder || '',
       r.errors.join('; ')].map(csvCell).join(',');
@@ -1625,16 +1731,28 @@ function exportJson() {
 
 /* ---------------- main run ---------------- */
 async function mapLimit(items, limit, fn, onItem) {
-  const out = [];
-  for (let i = 0; i < items.length; i += limit) {
-    if (state.stopFlag) break;
-    const batch = await Promise.allSettled(items.slice(i, i + limit).map(fn));
-    for (const s of batch) {
-      out.push(s.status === 'fulfilled' ? s.value : { indicator: '?', type: 'ip', errors: [String(s.reason?.message || s.reason)] });
-      onItem();
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (!state.stopFlag) {
+      const idx = next++;
+      if (idx >= items.length) break;
+      let row;
+      try {
+        row = await fn(items[idx]);
+      } catch (e) {
+        row = {
+          indicator: items[idx]?.value || '?', type: items[idx]?.type || 'ip',
+          ip: '', hostname: '', special: '', enrich: {},
+          errors: [String(e?.message || e)], ms: 0, urlParts: null, tags: [], score: 0,
+        };
+      }
+      results[idx] = row;
+      onItem(row, idx);
     }
-  }
-  return out;
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results.filter(Boolean);
 }
 async function run() {
   if (state.running) return;
@@ -1644,6 +1762,7 @@ async function run() {
     log('err', 'No indicators found — nothing to enrich');
     return;
   }
+  const myRun = ++state.runId;
   state.running = true; state.stopFlag = false; state.rows = [];
   getTorExits._failed = false;
   activeControllers.clear();
@@ -1655,22 +1774,30 @@ async function run() {
   log('inf', `Starting enrichment of ${items.length} indicator(s): ${items.map(i => i.value).slice(0, 5).join(', ')}${items.length > 5 ? '…' : ''}`);
 
   let done = 0;
-  // progress: one tick per finished indicator
+  // progress: one tick per finished indicator, with incremental table updates
   const total = items.length;
-  const tick = () => {
+  const ordered = new Array(total);
+  const tick = (row, idx) => {
+    if (state.runId !== myRun) return;
+    ordered[idx] = row;
+    state.rows = ordered.filter(Boolean);
     done++;
     $('#prog').style.width = `${Math.round((done / total) * 100)}%`;
     $('#progText').textContent = `Enriching ${done}/${total}…`;
+    renderRows();
+    renderStats();
   };
   const t0 = performance.now();
-  state.rows = await mapLimit(items, 6, (it) => enrichIndicator(it, () => {}), tick);
+  const rows = await mapLimit(items, 6, enrichIndicator, tick);
+  state.running = false;
+  $('#runBtn').disabled = false; $('#stopBtn').disabled = true;
+  if (state.runId !== myRun) return;
+  state.rows = rows;
   if (state.stopFlag) log('err', 'Stopped by user — partial results shown');
   log('ok', `Done: ${state.rows.length} indicator(s) in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
   $('#prog').style.width = '100%';
   $('#progText').textContent = `Finished ${state.rows.length} indicator(s) in ${((performance.now() - t0) / 1000).toFixed(1)}s.`;
   renderRows(); renderStats();
-  state.running = false;
-  $('#runBtn').disabled = false; $('#stopBtn').disabled = true;
 }
 function extractToInput() {
   const items = extractIndicators($('#input').value);
@@ -1728,7 +1855,8 @@ function copyText(text, btn) {
     .catch(() => {
       const ta = document.createElement('textarea');
       ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select();
+      const host = document.querySelector('dialog[open]') || document.body;
+      host.appendChild(ta); ta.select();
       document.execCommand('copy'); ta.remove();
     })
     .finally(() => {
@@ -1745,13 +1873,27 @@ function setTheme(t) {
   document.documentElement.dataset.theme = safe;
   try { localStorage.setItem('iplookup:theme', safe); } catch { /* ignore */ }
 }
+function toggleSort(key) {
+  if (state.sortKey === key) {
+    state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    state.sortKey = key;
+    state.sortDir = key === 'score' ? 'desc' : 'asc';
+  }
+  $$('thead th.sortable').forEach(th => {
+    th.setAttribute('aria-sort', th.dataset.sort === state.sortKey
+      ? (state.sortDir === 'asc' ? 'ascending' : 'descending') : 'none');
+  });
+  renderRows();
+}
 function bind() {
   $('#runBtn').addEventListener('click', run);
   $('#stopBtn').addEventListener('click', () => { state.stopFlag = true; activeControllers.forEach(c => c.abort()); });
   $('#extractBtn').addEventListener('click', extractToInput);
   $('#clearBtn').addEventListener('click', () => {
+    state.runId++;
     if (state.running) { state.stopFlag = true; activeControllers.forEach(c => c.abort()); }
-    $('#input').value = ''; state.rows = [];
+    $('#input').value = ''; state.rows = []; state.viewRows = [];
     state.expandedAll = false; $('#expandBtn').textContent = 'Expand all';
     $('#prog').style.width = '0'; $('#progText').textContent = 'Idle.';
     $('#statsCard').hidden = true; renderRows(); $('#input').focus();
@@ -1759,9 +1901,37 @@ function bind() {
   $('#input').addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') run();
   });
-  $('#filter').addEventListener('input', renderRows);
+  let filterTimer;
+  $('#filter').addEventListener('input', () => {
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(renderRows, 100);
+  });
   $('#typeFilter').addEventListener('change', renderRows);
   $('#hideSpecial').addEventListener('change', renderRows);
+  $$('thead th.sortable').forEach(th => {
+    th.addEventListener('click', () => toggleSort(th.dataset.sort));
+    th.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSort(th.dataset.sort); }
+    });
+  });
+  $('#tbody').addEventListener('click', e => {
+    const exp = e.target.closest('[data-exp]');
+    if (exp) {
+      const i = +exp.dataset.exp, r = state.viewRows[i];
+      if (!r) return;
+      r._open = !r._open;
+      const detailRow = $(`#tbody [data-d="${i}"]`);
+      if (detailRow) {
+        if (r._open && !detailRow.children[1].innerHTML) detailRow.children[1].innerHTML = detailHtml(r);
+        detailRow.hidden = !r._open;
+      }
+      exp.textContent = r._open ? '▾' : '▸';
+      exp.setAttribute('aria-expanded', r._open ? 'true' : 'false');
+      return;
+    }
+    const cp = e.target.closest('[data-copy]');
+    if (cp) copyText(cp.dataset.copy, cp);
+  });
   $('#expandBtn').addEventListener('click', () => {
     state.expandedAll = !state.expandedAll;
     state.rows.forEach(r => r._open = state.expandedAll);
