@@ -74,11 +74,22 @@ label.chk{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font
 label.chk:hover{color:var(--fg)}
 label.chk input{accent-color:var(--accent);width:14px;height:14px;margin:0}
 label.chk b{color:var(--fg)}
-.bar{height:6px;background:var(--bg3);border:1px solid var(--line);border-radius:99px;margin-top:12px;overflow:hidden}
+.bar{position:relative;height:6px;background:var(--bg3);border:1px solid var(--line);border-radius:99px;margin-top:12px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:99px;transition:width .2s}
+.bar.indeterminate i{width:32% !important;transition:none;animation:bar-indet 1.2s cubic-bezier(.4,0,.2,1) infinite}
+.bar.loading:not(.indeterminate) i{background:linear-gradient(90deg,var(--accent2) 0%,var(--accent) 45%,var(--ok) 55%,var(--accent2) 100%);background-size:200% 100%;animation:bar-sheen 1.4s linear infinite}
+.spinner{display:inline-block;width:13px;height:13px;border:2px solid color-mix(in srgb,currentColor 25%,transparent);border-top-color:currentColor;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;flex-shrink:0}
+.spinner.lg{width:16px;height:16px}
+.loading-cell{display:inline-flex;align-items:center;gap:9px;color:var(--fg)}
+.skel{display:inline-block;height:11px;border-radius:2px;background:color-mix(in srgb,var(--muted) 22%,transparent);animation:skel-pulse 1.3s ease-in-out infinite}
+tr.loading-skel:hover td{background:transparent}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes bar-indet{0%{transform:translateX(-110%)}100%{transform:translateX(340%)}}
+@keyframes bar-sheen{0%{background-position:200% 0}100%{background-position:-200% 0}}
+@keyframes skel-pulse{0%,100%{opacity:.3}50%{opacity:.75}}
 .muted{color:var(--muted)}
 .small{font-size:12px}
-#progText{margin-top:6px}
+#progText{margin-top:6px;gap:7px}
 .stat{background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:8px 14px;min-width:96px;text-align:left}
 .stat b{display:block;font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--fg)}
 .stat span{display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
@@ -200,7 +211,7 @@ details.drawer .drawer-body{margin-top:10px}
 @media(max-width:520px){
   header .badge{display:none}
 }
-@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms !important}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms !important}.spinner,.bar.loading i,.bar.indeterminate i,.skel{animation:none !important}}
 @media print{
   header,.card:first-of-type,#logDetails,footer.site,.hidden-corner,.row:has(#filter),button.expander{display:none !important}
   body{background:#fff;color:#111}
@@ -266,7 +277,7 @@ details.drawer .drawer-body{margin-top:10px}
         <label class="chk"><input type="checkbox" id="srcTor" checked> Tor exit</label>
       </div>
     </details>
-    <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+    <div class="bar" id="progBar" aria-hidden="true"><i id="prog"></i></div>
     <div class="row small muted" id="progText" role="status">Idle.</div>
   </div>
 
@@ -1476,7 +1487,7 @@ function computeTags(row) {
 }
 
 /* ---------------- state ---------------- */
-const state = { rows: [], viewRows: [], running: false, stopFlag: false, runId: 0, expandedAll: false, sortKey: '', sortDir: 'asc', statFilter: '' };
+const state = { rows: [], viewRows: [], running: false, stopFlag: false, runId: 0, totalItems: 0, expandedAll: false, sortKey: '', sortDir: 'asc', statFilter: '' };
 
 /* ---------------- per-indicator enrichment ---------------- */
 async function enrichIndicator(item) {
@@ -1840,10 +1851,32 @@ function renderRows() {
     });
   }
   state.viewRows = rows;
+  tb.setAttribute('aria-busy', state.running ? 'true' : 'false');
   if (!rows.length) {
-    tb.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center;padding:26px">${
-      state.rows.length ? 'No rows match the current filters.' : 'No results yet — paste indicators above and hit Lookup.'}</td></tr>`;
+    if (state.running && !state.rows.length) {
+      const skelCount = Math.min(3, Math.max(1, state.totalItems || 1));
+      const skels = Array.from({ length: skelCount }, (_, idx) => `<tr class="loading-skel" aria-hidden="true">
+        <td></td>
+        <td><span class="skel" style="width:${120 + (idx % 2) * 40}px"></span></td>
+        <td><span class="skel" style="width:36px"></span></td>
+        <td><span class="skel" style="width:${90 + (idx % 3) * 25}px"></span></td>
+        <td><span class="skel" style="width:64px"></span></td>
+        <td><span class="skel" style="width:${110 + (idx % 2) * 35}px"></span></td>
+        <td><span class="skel" style="width:100px"></span></td>
+        <td><span class="skel" style="width:140px"></span></td>
+      </tr>`).join('');
+      tb.innerHTML = `<tr class="loading-skel"><td colspan="8" style="text-align:center;padding:18px">
+        <span class="loading-cell"><span class="spinner lg" aria-hidden="true"></span>
+        <span>Looking up ${state.totalItems} indicator${state.totalItems === 1 ? '' : 's'}…</span></span></td></tr>${skels}`;
+    } else {
+      tb.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center;padding:26px">${
+        state.rows.length ? 'No rows match the current filters.' : 'No results yet — paste indicators above and hit Lookup.'}</td></tr>`;
+    }
   } else {
+    const remaining = state.running ? Math.max(0, state.totalItems - state.rows.length) : 0;
+    const tailLoading = remaining ? `<tr class="loading-skel"><td colspan="8" style="text-align:center;padding:12px">
+      <span class="loading-cell small muted"><span class="spinner" aria-hidden="true"></span>
+      <span>Enriching ${remaining} remaining indicator${remaining === 1 ? '' : 's'}…</span></span></td></tr>` : '';
     tb.innerHTML = rows.map((r, i) => `
       <tr data-i="${i}">
         <td><button type="button" class="expander" data-exp="${i}" aria-label="Expand details" aria-expanded="${r._open ? 'true' : 'false'}">${r._open ? '▾' : '▸'}</button></td>
@@ -1862,7 +1895,7 @@ function renderRows() {
       </tr>
       <tr class="detail" data-d="${i}" ${r._open ? '' : 'hidden'}>
         <td></td><td colspan="7">${r._open ? detailHtml(r) : ''}</td>
-      </tr>`).join('');
+      </tr>`).join('') + tailLoading;
   }
   const shown = rows.length, total = state.rows.length;
   $('#rowCount').textContent = total ? `Showing ${shown} of ${total} indicator${total === 1 ? '' : 's'}${shown < total ? ' (filtered — exports apply to visible rows)' : ''}` : '';
@@ -2102,6 +2135,34 @@ async function mapLimit(items, limit, fn, onItem) {
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return results.filter(Boolean);
 }
+const RUN_BTN_IDLE = '▶ Lookup &amp; Enrich <span class="small muted" style="color:inherit;opacity:.75">(Ctrl+Enter)</span>';
+function setLoadingUI(active, done = 0, total = 0, elapsedMs = 0) {
+  const runBtn = $('#runBtn');
+  const stopBtn = $('#stopBtn');
+  const bar = $('#progBar');
+  const prog = $('#prog');
+  const pt = $('#progText');
+  runBtn.disabled = active;
+  stopBtn.disabled = !active;
+  if (active) {
+    if (!runBtn.querySelector('.spinner')) {
+      runBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Enriching…';
+    }
+    bar.classList.add('loading');
+    bar.classList.toggle('indeterminate', done === 0);
+    if (done > 0 && total > 0) prog.style.width = `${Math.round((done / total) * 100)}%`;
+    else prog.style.width = '0';
+    let label = pt.querySelector('.prog-label');
+    if (!label) {
+      pt.innerHTML = '<span class="spinner" aria-hidden="true"></span><span class="prog-label"></span>';
+      label = pt.querySelector('.prog-label');
+    }
+    label.textContent = `Enriching ${done}/${total} indicator${total === 1 ? '' : 's'}… (${(elapsedMs / 1000).toFixed(1)}s)`;
+  } else {
+    runBtn.innerHTML = RUN_BTN_IDLE;
+    bar.classList.remove('loading', 'indeterminate');
+  }
+}
 async function run() {
   if (state.running) return;
   const items = extractIndicators($('#input').value);
@@ -2111,20 +2172,25 @@ async function run() {
     return;
   }
   const myRun = ++state.runId;
-  state.running = true; state.stopFlag = false; state.rows = []; state.statFilter = '';
+  const total = items.length;
+  state.running = true; state.stopFlag = false; state.rows = []; state.statFilter = ''; state.totalItems = total;
   getTorExits._failed = false;
   activeControllers.clear();
   state.expandedAll = false;
   $('#expandBtn').textContent = 'Expand all';
-  $('#runBtn').disabled = true; $('#stopBtn').disabled = false;
   $('#statsCard').hidden = true;
-  renderRows();
-  log('inf', `Starting enrichment of ${items.length} indicator(s): ${items.map(i => i.value).slice(0, 5).join(', ')}${items.length > 5 ? '…' : ''}`);
-
+  const t0 = performance.now();
   let done = 0;
+  setLoadingUI(true, 0, total, 0);
+  renderRows();
+  log('inf', `Starting enrichment of ${total} indicator(s): ${items.map(i => i.value).slice(0, 5).join(', ')}${total > 5 ? '…' : ''}`);
+
   let lastRender = 0;
   let renderTimer = null;
-  const total = items.length;
+  const elapsedTimer = setInterval(() => {
+    if (state.runId !== myRun || !state.running) { clearInterval(elapsedTimer); return; }
+    setLoadingUI(true, done, total, performance.now() - t0);
+  }, 200);
   const ordered = new Array(total);
   const flushRender = () => {
     renderTimer = null;
@@ -2138,19 +2204,19 @@ async function run() {
     ordered[idx] = row;
     state.rows = ordered.filter(Boolean);
     done++;
-    $('#prog').style.width = `${Math.round((done / total) * 100)}%`;
-    $('#progText').textContent = `Enriching ${done}/${total}…`;
+    setLoadingUI(true, done, total, performance.now() - t0);
     // Throttle incremental table renders to ~200ms to keep UI responsive
     const since = performance.now() - lastRender;
     if (since >= 200) flushRender();
     else if (!renderTimer) renderTimer = setTimeout(flushRender, 200 - since);
   };
-  const t0 = performance.now();
   const rows = await mapLimit(items, 6, enrichIndicator, tick);
+  clearInterval(elapsedTimer);
   if (renderTimer) clearTimeout(renderTimer);
-  state.running = false;
-  $('#runBtn').disabled = false; $('#stopBtn').disabled = true;
   if (state.runId !== myRun) return;
+  state.running = false;
+  state.totalItems = 0;
+  setLoadingUI(false);
   state.rows = rows;
   saveHistory(items, rows);
   if (state.stopFlag) log('err', 'Stopped by user — partial results shown');
@@ -2278,7 +2344,9 @@ function bind() {
   $('#extractBtn').addEventListener('click', extractToInput);
   $('#clearBtn').addEventListener('click', () => {
     state.runId++;
-    if (state.running) { state.stopFlag = true; activeControllers.forEach(c => c.abort()); }
+    if (state.running) { state.stopFlag = true; activeControllers.forEach(c => c.abort()); state.running = false; }
+    state.totalItems = 0;
+    setLoadingUI(false);
     $('#input').value = ''; state.rows = []; state.viewRows = []; state.statFilter = '';
     $('#highRiskOnly').checked = false;
     state.expandedAll = false; $('#expandBtn').textContent = 'Expand all';
