@@ -330,7 +330,7 @@ details.drawer .drawer-body{margin-top:10px}
         <span id="logBadge" class="mono small muted">0 events</span>
       </summary>
       <div class="drawer-body">
-        <div id="log" aria-live="polite"></div>
+        <div id="log"></div>
         <div class="row tight"><button type="button" class="ghost small" id="clearLog">Clear log</button></div>
       </div>
     </details>
@@ -795,17 +795,23 @@ function extractIndicators(text) {
     const key = type + ':' + value.toLowerCase();
     if (!seen.has(key)) { seen.add(key); found.push({ type, value }); }
   };
-  // URLs first (so their hosts aren't double-counted as bare domains or IPs)
+  // URLs first (so their hosts/paths aren't double-counted as bare domains, CIDRs, or IPs)
   for (const m of clean.matchAll(URL_RE)) {
     add('url', m[0].replace(/[.,;:!?]+$/, ''));
   }
   const urlHosts = new Set(found.filter(f => f.type === 'url').map(f => {
     try { return new URL(f.value).hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch { return ''; }
   }));
-  // Small IPv4 CIDRs (/24..32, capped at 512 total expanded IPs)
+  const nonUrl = clean.replace(URL_RE, ' ');
+  // Small public IPv4 CIDRs (/24..32, capped at 512 total expanded IPs);
+  // non-public CIDRs record just the base IP instead of flooding skipped rows.
   let cidrLeft = 512;
-  const noCidrText = clean.replace(/\b((?:\d{1,3}\.){3}\d{1,3})\/(2[4-9]|3[0-2])\b/g, (full, baseIp, pfx) => {
+  const noCidrText = nonUrl.replace(/\b((?:\d{1,3}\.){3}\d{1,3})\/(2[4-9]|3[0-2])\b/g, (full, baseIp, pfx) => {
     if (!isIPv4(baseIp)) return full;
+    if (classifyIP(baseIp) !== 'public') {
+      if (!urlHosts.has(baseIp)) add('ip', baseIp);
+      return ' ';
+    }
     const expanded = expandCidrV4(baseIp, Number(pfx), cidrLeft);
     cidrLeft -= expanded.length;
     for (const ip of expanded) {
@@ -813,12 +819,12 @@ function extractIndicators(text) {
     }
     return ' ';
   });
-  // IPv4 (skip IPs already captured as a URL host)
+  // IPv4 (skip IPs already captured as a URL host or inside URL paths)
   for (const m of noCidrText.matchAll(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g)) {
     if (isIPv4(m[0]) && !urlHosts.has(m[0])) add('ip', m[0]);
   }
   // IPv6 (candidate then strict-validate; preserve leading/trailing "::", normalize lowercase)
-  for (const m of clean.matchAll(/(?<![0-9a-zA-Z:.])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F:.]{1,45}(?![0-9a-zA-Z:.])/g)) {
+  for (const m of nonUrl.matchAll(/(?<![0-9a-zA-Z:.])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F:.]{1,45}(?![0-9a-zA-Z:.])/g)) {
     const cand = m[0].replace(/^\.+|\.+$/g, '').replace(/^:(?!:)|(?<!:):$/g, '').toLowerCase();
     if (isIPv6(cand) && !urlHosts.has(cand)) add('ip', cand);
   }
@@ -832,10 +838,8 @@ function extractIndicators(text) {
     if (num >= 1 && num <= 4294967295) add('asn', 'AS' + num);
   }
   // bare domains (skip hosts already captured via URLs, email local-parts, and common filenames)
-  // strip matched URLs first so domains inside paths/query strings aren't
-  // double-counted as standalone indicators (e.g. ?next=evil.org)
-  const noUrlText = clean.replace(URL_RE, ' ').replace(/[^\s<>"'()@]+@/g, ' ');
-  for (const m of noUrlText.matchAll(DOMAIN_RE)) {
+  const noEmailText = nonUrl.replace(/[^\s<>"'()@]+@/g, ' ');
+  for (const m of noEmailText.matchAll(DOMAIN_RE)) {
     const d = m[0].toLowerCase();
     if (urlHosts.has(d)) continue;
     if (/^\d+\.\d+$/.test(d)) continue;
@@ -900,7 +904,9 @@ function clearCache() {
   _kev = null; _kevPromise = null;
   _torExits = null; _torExitsPromise = null;
   updateCacheBadge();
-  $('#progText').textContent = removed ? `Cleared ${removed} cached entr${removed === 1 ? 'y' : 'ies'}.` : 'Cache is already empty.';
+  if (!state.running) {
+    $('#progText').textContent = removed ? `Cleared ${removed} cached entr${removed === 1 ? 'y' : 'ies'}.` : 'Cache is already empty.';
+  }
   log('inf', `Cleared ${removed} cached entr${removed === 1 ? 'y' : 'ies'}`);
 }
 // drop expired iplookup:* cache entries; never touches non-cache keys
@@ -1187,6 +1193,7 @@ async function enrichPdns(target, isIp, signal) {
     const r = await trackedFetch(`https://api.hackertarget.com/${ep}/?q=${encodeURIComponent(target)}`, {}, signal);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const txt = await r.text();
+    if (/^\s*</.test(txt)) throw new Error('unexpected HTML response');
     if (/api count exceeded/i.test(txt)) return { quota: true, records: [], count: 0 };
     if (/^\s*(error|no records)/i.test(txt)) return { records: [], count: 0 };
     const records = [];
@@ -1240,13 +1247,16 @@ async function enrichDomainRdap(domain, signal) {
   const ck = cacheGet('rdap-dom:' + domain);
   if (ck) return { ...ck, _cached: true };
   const data = await timed(`RDAP ${domain}`, async () => {
-    // RDAP indexes registrable domains, not subdomains — walk up labels on 404.
+    // RDAP indexes registrable domains, not subdomains — try at most 3 candidates on 404.
     const labels = domain.split('.');
+    const candidates = [domain];
+    if (labels.length > 3) candidates.push(labels.slice(-3).join('.'));
+    if (labels.length > 2) candidates.push(labels.slice(-2).join('.'));
     let r = null, queried = domain;
-    for (let i = 0; i <= Math.max(0, labels.length - 2); i++) {
-      queried = labels.slice(i).join('.');
+    for (let i = 0; i < candidates.length; i++) {
+      queried = candidates[i];
       r = await trackedFetch(`https://rdap.org/domain/${encodeURIComponent(queried)}`, {}, signal);
-      if (r.status !== 404 || i === labels.length - 2) break;
+      if (r.status !== 404 || i === candidates.length - 1) break;
     }
     if (!r || !r.ok) throw new Error(`HTTP ${r ? r.status : 'error'}`);
     const j = await r.json();
@@ -1328,7 +1338,8 @@ function domainAgeDays(created) {
   const ts = Date.parse(created);
   if (!Number.isFinite(ts)) return null;
   const days = Math.floor((Date.now() - ts) / 86400000);
-  return days >= 0 ? days : null;
+  // Clamp up to 1 day of UTC/timezone skew so 0-day domains are still flagged as NRD
+  return days >= -1 ? Math.max(0, days) : null;
 }
 function computeScore(row) {
   row.scoreReasons = [];
@@ -1493,14 +1504,15 @@ const state = { rows: [], viewRows: [], running: false, stopFlag: false, runId: 
 async function enrichIndicator(item) {
   const row = {
     indicator: item.value, type: item.type,
-    ip: '', hostname: '', special: '', enrich: {}, errors: [],
+    ip: '', hostname: '', special: '', ipSpecial: '', enrich: {}, errors: [],
     ms: 0, urlParts: null, tags: [],
   };
   const t0 = performance.now();
   const need = (id) => { try { return $('#' + id).checked; } catch { return false; } };
   const jobs = [];
-  const hasJob = (key) => jobs.some(([k]) => k === key) || (key in row.enrich);
-  const add = (key, fn) => jobs.push([key, () => withJobTimeout(fn, SRC_TIMEOUT, key)]);
+  const attempted = new Set();
+  const hasJob = (key) => attempted.has(key);
+  const add = (key, fn) => { attempted.add(key); jobs.push([key, () => withJobTimeout(fn, SRC_TIMEOUT, key)]); };
 
   const runJobs = async () => {
     const settled = await Promise.allSettled(jobs.splice(0).map(async ([key, fn]) => {
@@ -1598,15 +1610,19 @@ async function enrichIndicator(item) {
       await runJobs();
       // ---- phase 2: resolved IP (all parallel, only if Resolve domains is on) ----
       if (need('optResolve')) {
-        const rip = row.enrich.dns?.A?.[0] || '';
-        if ((row.enrich.dns?.A || []).length > 1) log('inf', `${row.hostname} has ${row.enrich.dns.A.length} A records — enriching ${rip} only`);
+        const v4 = row.enrich.dns?.A || [];
+        const v6 = row.enrich.dns?.AAAA || [];
+        const rip = (v4[0] || v6[0] || '').toLowerCase();
+        if (v4.length > 1) log('inf', `${row.hostname} has ${v4.length} A records — enriching ${rip} only`);
+        else if (!v4.length && v6.length > 1) log('inf', `${row.hostname} has ${v6.length} AAAA records — enriching ${rip} only`);
         if (rip && classifyIP(rip) === 'public') {
           row.ip = rip;
           ipJobs(rip);
           await runJobs();
         } else if (rip) {
+          // Keep row.special empty so domain-level signals (NRD, urlscan) are still scored
           row.ip = rip;
-          row.special = classifyIP(rip);
+          row.ipSpecial = classifyIP(rip);
         }
       }
     }
@@ -1618,7 +1634,7 @@ async function enrichIndicator(item) {
         .then(kev => { row.enrich.kev = _vulns.filter(v => kev.has(String(v).toUpperCase())); })
         .catch(() => { /* best-effort */ }));
     }
-    if (need('srcTor') && row.ip && isIPv4(row.ip)) {
+    if (need('srcTor') && row.ip && isIPv4(row.ip) && !row.ipSpecial) {
       postTasks.push(getTorExits()
         .then(exits => { row.enrich.tor = exits.has(row.ip); })
         .catch(e => {
@@ -1675,7 +1691,8 @@ function orgOf(r) {
 function ptrOf(r) {
   if (r.enrich.ptr?.ptr) return r.enrich.ptr.ptr;
   const dns = r.enrich.dns;
-  if (dns?.A?.length) return dns.A.slice(0, 3).join(', ') + (dns.A.length > 3 ? ` +${dns.A.length - 3}` : '');
+  const ips = dns?.A?.length ? dns.A : (dns?.AAAA?.length ? dns.AAAA : []);
+  if (ips.length) return ips.slice(0, 3).join(', ') + (ips.length > 3 ? ` +${ips.length - 3}` : '');
   return '';
 }
 function srcDots(r) {
@@ -1881,7 +1898,7 @@ function renderRows() {
       <tr data-i="${i}">
         <td><button type="button" class="expander" data-exp="${i}" aria-label="Expand details" aria-expanded="${r._open ? 'true' : 'false'}">${r._open ? '▾' : '▸'}</button></td>
         <td class="mono"><span class="type-${esc(r.type)}">${esc(r.type)}</span>${esc(r.indicator)}
-          ${r.special ? `<div class="muted small">${esc(r.special)} — enrichment skipped</div>` : ''}
+          ${r.special ? `<div class="muted small">${esc(r.special)} — enrichment skipped</div>` : r.ipSpecial ? `<div class="muted small">Resolved IP ${esc(r.ip)} (${esc(r.ipSpecial)}) — IP enrichment skipped</div>` : ''}
           ${(r.tags || []).length ? `<div>${r.tags.map(t => `<span class="tag ${esc(t.c)}">${esc(t.t)}</span>`).join('')}</div>` : ''}</td>
         <td>${(() => { const sc = r.score || 0;
           const cls = sc >= 50 ? 'r-red' : sc >= 25 ? 'r-amber' : sc > 0 ? 'r-blue' : 'r-none';
@@ -1915,11 +1932,13 @@ function renderStats() {
   const ms = rows.reduce((a, r) => a + r.ms, 0);
   const tFilter = $('#typeFilter').value;
   const hrOnly = !!$('#highRiskOnly')?.checked;
+  const hideSp = !!$('#hideSpecial')?.checked;
+  const hasQuery = !!$('#filter')?.value.trim();
   const statBtn = (cls, attr, active, title, val, label) =>
     `<button type="button" class="stat clickable${cls ? ' ' + cls : ''}${active ? ' active' : ''}" data-stat="${attr}" aria-pressed="${active ? 'true' : 'false'}" title="${title}"><b>${val}</b><span>${label}</span></button>`;
   $('#statsCard').hidden = !rows.length;
   $('#stats').innerHTML = [
-    statBtn('', 'all', !tFilter && !state.statFilter && !hrOnly, 'Show all indicators', rows.length, 'indicators'),
+    statBtn('', 'all', !tFilter && !state.statFilter && !hrOnly && !hideSp && !hasQuery, 'Show all indicators (reset filters)', rows.length, 'indicators'),
     statBtn('', 'type:ip', tFilter === 'ip', 'Filter to IPs', ips, 'IPs'),
     statBtn('', 'type:domain', tFilter === 'domain', 'Filter to domains', doms, 'domains'),
     statBtn('', 'type:url', tFilter === 'url', 'Filter to URLs', urls, 'URLs'),
@@ -1951,12 +1970,12 @@ function download(name, mime, text) {
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 function exportRows(label) {
   if (!state.rows.length) {
-    $('#progText').textContent = 'Nothing to export yet — run a lookup first.';
+    if (!state.running) $('#progText').textContent = 'Nothing to export yet — run a lookup first.';
     log('inf', `${label}: no results yet.`);
     return null;
   }
   if (!state.viewRows.length) {
-    $('#progText').textContent = 'No visible rows match current filters.';
+    if (!state.running) $('#progText').textContent = 'No visible rows match current filters.';
     log('inf', `${label}: 0 rows match current filters.`);
     return null;
   }
@@ -1977,7 +1996,8 @@ function exportCsv() {
     const il = r.enrich.iplogs || {};
     const dnsbl = (r.enrich.dnsbl?.lists || []).map(l => `${l.name}:${l.verdict}`).join('; ');
     const reasons = (r.scoreReasons || []).map(x => `${x.label} (+${x.pts})`).join('; ');
-    return [r.indicator, r.type, r.ip, r.hostname, r.special, g.city, g.region, g.country,
+    const specialVal = r.special || (r.ipSpecial ? `resolved: ${r.ipSpecial}` : '');
+    return [r.indicator, r.type, r.ip, r.hostname, specialVal, g.city, g.region, g.country,
       g.countryCode, g.lat, g.lon, asnOf(r), g.isp, orgOf(r), g.timezone,
       r.enrich.ptr?.ptr || '', rd.netblock || '', rd.abuseEmail || '',
       (bgp.prefixes || []).join('; '), (sh.ports || []).join('; '), (sh.vulns || []).join('; '),
@@ -2124,10 +2144,12 @@ async function mapLimit(items, limit, fn, onItem) {
       } catch (e) {
         row = {
           indicator: items[idx]?.value || '?', type: items[idx]?.type || 'ip',
-          ip: '', hostname: '', special: '', enrich: {},
+          ip: '', hostname: '', special: '', ipSpecial: '', enrich: {},
           errors: [String(e?.message || e)], ms: 0, urlParts: null, tags: [], score: 0, scoreReasons: [],
         };
       }
+      // Drop aborted in-flight rows if Stop was clicked while awaiting
+      if (state.stopFlag) break;
       results[idx] = row;
       onItem(row, idx);
     }
@@ -2139,11 +2161,13 @@ const RUN_BTN_IDLE = '▶ Lookup &amp; Enrich <span class="small muted" style="c
 function setLoadingUI(active, done = 0, total = 0, elapsedMs = 0) {
   const runBtn = $('#runBtn');
   const stopBtn = $('#stopBtn');
+  const extractBtn = $('#extractBtn');
   const bar = $('#progBar');
   const prog = $('#prog');
   const pt = $('#progText');
   runBtn.disabled = active;
   stopBtn.disabled = !active;
+  if (extractBtn) extractBtn.disabled = active;
   if (active) {
     if (!runBtn.querySelector('.spinner')) {
       runBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Enriching…';
@@ -2163,6 +2187,16 @@ function setLoadingUI(active, done = 0, total = 0, elapsedMs = 0) {
     bar.classList.remove('loading', 'indeterminate');
   }
 }
+function cancelCurrentRun() {
+  state.runId++;
+  if (state.running) {
+    state.stopFlag = true;
+    activeControllers.forEach(c => c.abort());
+    state.running = false;
+  }
+  state.totalItems = 0;
+  setLoadingUI(false);
+}
 async function run() {
   if (state.running) return;
   const items = extractIndicators($('#input').value);
@@ -2175,6 +2209,11 @@ async function run() {
   const total = items.length;
   state.running = true; state.stopFlag = false; state.rows = []; state.statFilter = ''; state.totalItems = total;
   getTorExits._failed = false;
+  // When Bypass cache is enabled, clear in-memory KEV & Tor sets so this run fetches fresh copies once
+  if ($('#optNoCache')?.checked) {
+    _kev = null; _kevPromise = null;
+    _torExits = null; _torExitsPromise = null;
+  }
   activeControllers.clear();
   state.expandedAll = false;
   $('#expandBtn').textContent = 'Expand all';
@@ -2214,18 +2253,26 @@ async function run() {
   clearInterval(elapsedTimer);
   if (renderTimer) clearTimeout(renderTimer);
   if (state.runId !== myRun) return;
+  const stopped = state.stopFlag;
   state.running = false;
   state.totalItems = 0;
   setLoadingUI(false);
   state.rows = rows;
-  saveHistory(items, rows);
-  if (state.stopFlag) log('err', 'Stopped by user — partial results shown');
-  log('ok', `Done: ${state.rows.length} indicator(s) in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
-  $('#prog').style.width = '100%';
-  $('#progText').textContent = `Finished ${state.rows.length} indicator(s) in ${((performance.now() - t0) / 1000).toFixed(1)}s.`;
+  if (rows.length) saveHistory(items, rows);
+  const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+  if (stopped) {
+    $('#prog').style.width = `${Math.round((rows.length / total) * 100)}%`;
+    $('#progText').textContent = `Stopped — ${rows.length}/${total} indicator(s) enriched in ${elapsed}s.`;
+    log('err', `Stopped by user — ${rows.length}/${total} indicator(s) enriched in ${elapsed}s`);
+  } else {
+    $('#prog').style.width = '100%';
+    $('#progText').textContent = `Finished ${rows.length} indicator(s) in ${elapsed}s.`;
+    log('ok', `Done: ${rows.length} indicator(s) in ${elapsed}s`);
+  }
   renderRows(); renderStats();
 }
 function extractToInput() {
+  if (state.running) return;
   const items = extractIndicators($('#input').value);
   if (!items.length) { $('#progText').textContent = 'No indicators found to extract.'; return; }
   $('#input').value = items.map(i => i.value).join('\n');
@@ -2282,30 +2329,29 @@ function applyHashQuery() {
   $('#input').value = normalized.trim();
   updateInputCount();
   if (!$('#input').value) return;
-  if (state.running) {
-    state.runId++;
-    state.stopFlag = true;
-    activeControllers.forEach(c => c.abort());
-    state.running = false;
-  }
+  cancelCurrentRun();
   run();
 }
 
 /* ---------------- events / init ---------------- */
 function copyText(text, btn) {
-  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+  (navigator.clipboard ? navigator.clipboard.writeText(text).then(() => true) : Promise.reject())
     .catch(() => {
-      const ta = document.createElement('textarea');
-      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      const host = document.querySelector('dialog[open]') || document.body;
-      host.appendChild(ta); ta.select();
-      document.execCommand('copy'); ta.remove();
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        const host = document.querySelector('dialog[open]') || document.body;
+        host.appendChild(ta); ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return !!ok;
+      } catch { return false; }
     })
-    .finally(() => {
+    .then(ok => {
       if (btn) {
         btn.dataset.origLabel ??= btn.textContent;
         clearTimeout(btn._copyTimer);
-        btn.textContent = 'Copied ✓';
+        btn.textContent = ok ? 'Copied ✓' : 'Copy failed';
         btn._copyTimer = setTimeout(() => { btn.textContent = btn.dataset.origLabel; }, 1100);
       }
     });
@@ -2343,12 +2389,10 @@ function bind() {
   $('#stopBtn').addEventListener('click', () => { state.stopFlag = true; activeControllers.forEach(c => c.abort()); });
   $('#extractBtn').addEventListener('click', extractToInput);
   $('#clearBtn').addEventListener('click', () => {
-    state.runId++;
-    if (state.running) { state.stopFlag = true; activeControllers.forEach(c => c.abort()); state.running = false; }
-    state.totalItems = 0;
-    setLoadingUI(false);
+    cancelCurrentRun();
     $('#input').value = ''; state.rows = []; state.viewRows = []; state.statFilter = '';
-    $('#highRiskOnly').checked = false;
+    $('#highRiskOnly').checked = false; $('#hideSpecial').checked = false;
+    $('#typeFilter').value = ''; $('#filter').value = '';
     state.expandedAll = false; $('#expandBtn').textContent = 'Expand all';
     $('#prog').style.width = '0'; $('#progText').textContent = 'Idle.';
     $('#statsCard').hidden = true; updateInputCount(); renderRows(); $('#input').focus();
@@ -2371,19 +2415,19 @@ function bind() {
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      $('#progText').textContent = 'Dropped file is too large (max 5 MB).';
+      if (!state.running) $('#progText').textContent = 'Dropped file is too large (max 5 MB).';
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
       const items = extractIndicators(String(reader.result || ''));
       if (!items.length) {
-        $('#progText').textContent = `No indicators found in ${file.name}.`;
+        if (!state.running) $('#progText').textContent = `No indicators found in ${file.name}.`;
         return;
       }
       inp.value = items.map(i => i.value).join('\n');
       updateInputCount();
-      $('#progText').textContent = `Loaded ${items.length} indicator(s) from ${file.name} — hit Lookup & Enrich.`;
+      if (!state.running) $('#progText').textContent = `Loaded ${items.length} indicator(s) from ${file.name} — hit Lookup & Enrich.`;
       log('inf', `Extracted ${items.length} indicator(s) from dropped file ${file.name}`);
     };
     reader.readAsText(file);
@@ -2403,10 +2447,10 @@ function bind() {
   let filterTimer;
   flt.addEventListener('input', () => {
     clearTimeout(filterTimer);
-    filterTimer = setTimeout(renderRows, 100);
+    filterTimer = setTimeout(() => { renderRows(); renderStats(); }, 100);
   });
   flt.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && flt.value) { flt.value = ''; renderRows(); }
+    if (e.key === 'Escape' && flt.value) { flt.value = ''; renderRows(); renderStats(); }
   });
   document.addEventListener('keydown', e => {
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -2419,7 +2463,7 @@ function bind() {
   });
   $('#typeFilter').addEventListener('change', () => { renderRows(); renderStats(); });
   $('#highRiskOnly').addEventListener('change', () => { renderRows(); renderStats(); });
-  $('#hideSpecial').addEventListener('change', renderRows);
+  $('#hideSpecial').addEventListener('change', () => { renderRows(); renderStats(); });
   $('#stats').addEventListener('click', e => {
     const card = e.target.closest('[data-stat]');
     if (!card) return;
@@ -2427,6 +2471,8 @@ function bind() {
     if (val === 'all') {
       $('#typeFilter').value = '';
       $('#highRiskOnly').checked = false;
+      $('#hideSpecial').checked = false;
+      $('#filter').value = '';
       state.statFilter = '';
     } else if (val.startsWith('type:')) {
       const t = val.slice(5);
@@ -2465,6 +2511,7 @@ function bind() {
     if (cp) copyText(cp.dataset.copy, cp);
   });
   $('#expandBtn').addEventListener('click', () => {
+    if (!state.rows.length) return;
     state.expandedAll = !state.expandedAll;
     state.rows.forEach(r => r._open = state.expandedAll);
     $('#expandBtn').textContent = state.expandedAll ? 'Collapse all' : 'Expand all';
@@ -2495,7 +2542,10 @@ function bind() {
     $('#input').value = (entry.indicators || []).join('\n');
     updateInputCount();
     histDlg.close();
-    if (isRun) run();
+    if (isRun) {
+      cancelCurrentRun();
+      run();
+    }
   });
   $('#clearHistoryBtn').addEventListener('click', () => {
     try { localStorage.removeItem('iplookup:history'); } catch { /* ignore */ }
@@ -2507,7 +2557,9 @@ function bind() {
   $('#cornerBtn').addEventListener('click', () => toolsDlg.showModal());
   $('#toolsClose').addEventListener('click', () => toolsDlg.close());
   [histDlg, helpDlg, toolsDlg].forEach(d => {
-    d.addEventListener('click', e => { if (e.target === d) d.close(); });
+    let downOnBackdrop = false;
+    d.addEventListener('mousedown', e => { downOnBackdrop = e.target === d; });
+    d.addEventListener('click', e => { if (downOnBackdrop && e.target === d) d.close(); downOnBackdrop = false; });
     $$('[data-close-dialog]', d).forEach(b => b.addEventListener('click', () => d.close()));
   });
   document.addEventListener('click', e => {
