@@ -6,22 +6,26 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#2b2622">
 <meta name="referrer" content="no-referrer">
+<!-- connect-src stays https: because rdap.org 302-redirects to RIR/registrar RDAP HTTPS hosts. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src https:; base-uri 'none'; form-action 'none'; object-src 'none'">
-<meta name="description" content="Bulk IP, domain, URL, hash, and ASN lookup & enrichment for SOC analysts. Geo, RDAP, DNS, certificate transparency, BGP, Shodan, CISA KEV — zero API keys.">
+<meta name="description" content="Bulk IP, domain, URL, hash, and ASN lookup and enrichment for SOC analysts. Geo, RDAP, DNS, certificate transparency, BGP, Shodan, CISA KEV with zero API keys.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="IP Lookup — SOC Bulk Enrichment">
+<meta property="og:title" content="IP Lookup: SOC Bulk Enrichment">
 <meta property="og:description" content="Browser-direct bulk IP, domain, URL, hash, and ASN enrichment with risk scoring and zero API keys.">
-<title>IP Lookup — enrich</title>
+<title>IP Lookup: enrich</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%232b2622'/%3E%3Ccircle cx='28' cy='28' r='13' fill='none' stroke='%23f7f5f0' stroke-width='5'/%3E%3Cline x1='38' y1='38' x2='50' y2='50' stroke='%233ecf8e' stroke-width='5.5' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=DM+Mono&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=DM+Mono&family=Instrument+Serif&display=swap" rel="stylesheet">
+<script data-cfasync="false">
+try{var _t=localStorage.getItem('iplookup:theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=_t==='light'?'light':'dark';}catch(e){}
+</script>
 <style>
 :root{
   --bg:#2b2622; --bg2:#383330; --bg3:#211d1a; --line:#3f3a36;
   --fg:#f7f5f0; --muted:#aea69c; --accent:#f7f5f0; --accent2:#dad2c1;
   --on-primary:#2b2622;
-  --ok:#3ecf8e; --warn:#f2c14e; --bad:#ff6b6b; --purple:#b48cff;
+  --ok:#3ecf8e; --warn:#f2c14e; --bad:#ff7a7a; --purple:#b48cff;
   --mono:"DM Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
   color-scheme:dark;
   scrollbar-color:var(--line) var(--bg3);
@@ -31,187 +35,190 @@
   --bg:#f7f5f0; --bg2:#fffdf8; --bg3:#efe9e0; --line:#ddd5c8;
   --fg:#2b2622; --muted:#6f675c; --accent:#2b2622; --accent2:#575046;
   --on-primary:#f7f5f0;
-  --ok:#0d7a4f; --warn:#9a6a00; --bad:#c92a2a; --purple:#6b46c1;
+  --ok:#0a6d46; --warn:#7a5300; --bad:#c92a2a; --purple:#6b46c1;
   color-scheme:light;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.ico{width:14px;height:14px;flex-shrink:0;vertical-align:-2px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
 header{
-  display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 16px;
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px 16px;
   background:var(--bg);
   border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30;
 }
 header h1{font-size:14px;margin:0;letter-spacing:0;font-weight:500;font-family:var(--mono);white-space:nowrap}
-header h1 span{color:var(--muted);font-family:"Instrument Serif",Georgia,serif;font-style:italic;font-size:15px}
-.header-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.badge{font-size:11px;color:var(--muted);border:1px solid var(--line);padding:2px 8px;border-radius:2px;white-space:nowrap}
+header h1 span{color:var(--muted);font-family:"Instrument Serif",Georgia,serif;font-style:normal;font-size:16px}
+.header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.badge{font-size:11px;color:var(--muted);border:1px solid var(--line);padding:2px 8px;border-radius:4px;white-space:nowrap}
 .spacer{flex:1}
-button,select,input{font:inherit;font-size:13px;color:var(--fg);background:var(--bg3);border:1px solid var(--line);border-radius:3px;padding:7px 12px;outline:none}
+button,select,input{font:inherit;font-size:13px;color:var(--fg);background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:8px 12px;outline:none}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible,th[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-button{cursor:pointer;transition:border-color .12s,color .12s,filter .12s}
+button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:border-color .12s,color .12s,background-color .12s,opacity .12s}
 button:hover{border-color:var(--accent);color:var(--fg)}
 [data-theme="light"] button:hover{color:var(--fg)}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-primary);font-weight:500}
-button.primary:hover{filter:brightness(1.12);color:var(--on-primary)}
+button.primary:hover{opacity:.88;color:var(--on-primary)}
 button.ghost{background:transparent}
 button:disabled{opacity:.45;cursor:not-allowed}
-button.small,select.small{padding:5px 9px;font-size:12px}
+button.small,select.small{padding:4px 8px;font-size:12px}
 textarea{
-  width:100%;min-height:96px;resize:vertical;font-family:var(--mono);font-size:12.5px;line-height:1.55;
-  color:var(--fg);background:var(--bg3);border:1px solid var(--line);border-radius:3px;padding:10px 12px;outline:none;
+  width:100%;min-height:96px;resize:vertical;font-family:var(--mono);font-size:13px;line-height:1.55;
+  color:var(--fg);background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:12px;outline:none;
 }
 textarea:focus{border-color:var(--accent)}
 textarea.drag-over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--bg3))}
 main{padding:16px;max-width:1560px;margin:0 auto}
-.card{background:var(--bg2);border:1px solid var(--line);border-radius:4px;padding:14px 16px;margin-bottom:14px}
-.card h3{margin:0 0 10px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:500;font-family:var(--mono)}
-.hint{color:var(--muted);font-size:12.5px;margin:0 0 10px;max-width:110ch}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+.card h3{margin:0 0 12px;font-size:12px;letter-spacing:.01em;color:var(--muted);font-weight:500;font-family:var(--mono)}
+.hint{color:var(--muted);font-size:13px;margin:0 0 12px;max-width:110ch}
 .hint b{color:var(--fg);font-weight:600}
 .mono{font-family:var(--mono)}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.row.tight{margin-top:10px}
-label.chk{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:12.5px;cursor:pointer;user-select:none;padding:4px 2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row.tight{margin-top:12px}
+label.chk{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;cursor:pointer;user-select:none;padding:4px 2px}
 label.chk:hover{color:var(--fg)}
 label.chk input{accent-color:var(--accent);width:14px;height:14px;margin:0}
 label.chk b{color:var(--fg)}
-.bar{position:relative;height:6px;background:var(--bg3);border:1px solid var(--line);border-radius:99px;margin-top:12px;overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:99px;transition:width .2s}
-.bar.indeterminate i{width:32% !important;transition:none;animation:bar-indet 1.2s cubic-bezier(.4,0,.2,1) infinite}
-.bar.loading:not(.indeterminate) i{background:linear-gradient(90deg,var(--accent2) 0%,var(--accent) 45%,var(--ok) 55%,var(--accent2) 100%);background-size:200% 100%;animation:bar-sheen 1.4s linear infinite}
+.bar{position:relative;height:4px;background:var(--bg3);border:1px solid var(--line);border-radius:2px;margin-top:12px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--accent);transform:scaleX(0);transform-origin:left center;transition:transform .2s ease-out}
+.bar.indeterminate i{width:32%;transform:translateX(-110%);transition:none;animation:bar-indet 1.2s cubic-bezier(.4,0,.2,1) infinite}
 .spinner{display:inline-block;width:13px;height:13px;border:2px solid color-mix(in srgb,currentColor 25%,transparent);border-top-color:currentColor;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;flex-shrink:0}
 .spinner.lg{width:16px;height:16px}
-.loading-cell{display:inline-flex;align-items:center;gap:9px;color:var(--fg)}
-.skel{display:inline-block;height:11px;border-radius:2px;background:color-mix(in srgb,var(--muted) 22%,transparent);animation:skel-pulse 1.3s ease-in-out infinite}
+.loading-cell{display:inline-flex;align-items:center;gap:8px;color:var(--fg)}
+.skel{display:inline-block;height:12px;border-radius:2px;background:color-mix(in srgb,var(--muted) 22%,transparent);animation:skel-pulse 1.3s ease-in-out infinite}
 tr.loading-skel:hover td{background:transparent}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes bar-indet{0%{transform:translateX(-110%)}100%{transform:translateX(340%)}}
-@keyframes bar-sheen{0%{background-position:200% 0}100%{background-position:-200% 0}}
 @keyframes skel-pulse{0%,100%{opacity:.3}50%{opacity:.75}}
 .muted{color:var(--muted)}
 .small{font-size:12px}
-#progText{margin-top:6px;gap:7px}
-.stat{background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:8px 14px;min-width:96px;text-align:left}
-.stat b{display:block;font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--fg)}
-.stat span{display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+#progText{margin-top:8px;gap:8px}
+.stat{background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:8px 12px;min-width:96px;text-align:left;display:block}
+.stat b{display:block;font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums;color:var(--fg);font-weight:500}
+.stat span{display:block;font-size:11px;color:var(--muted);letter-spacing:.01em}
 .stat.ok b{color:var(--ok)} .stat.warn b{color:var(--warn)} .stat.bad b{color:var(--bad)}
-.stat.clickable{cursor:pointer;transition:border-color .12s,background .12s}
+.stat.clickable{cursor:pointer;transition:border-color .12s,background-color .12s}
 .stat.clickable:hover{border-color:var(--accent)}
 .stat.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--bg3))}
 .table-wrap{overflow-x:auto;overflow-y:auto;max-height:70vh;border:1px solid var(--line);border-radius:4px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-table{width:100%;border-collapse:collapse;font-size:12.8px;min-width:980px}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:980px}
 thead th{
-  text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-family:var(--mono);font-weight:400;
-  padding:9px 12px;border-bottom:1px solid var(--line);background:var(--bg3);
+  text-align:left;font-size:11px;letter-spacing:.02em;color:var(--muted);font-family:var(--mono);font-weight:500;
+  padding:8px 12px;border-bottom:1px solid var(--line);background:var(--bg3);
   position:sticky;top:0;z-index:2;white-space:nowrap;
 }
 thead th.sortable{cursor:pointer;user-select:none}
 thead th.sortable:hover{color:var(--fg)}
-thead th.sortable[aria-sort="ascending"]::after{content:" ▲";font-size:9px;color:var(--accent)}
-thead th.sortable[aria-sort="descending"]::after{content:" ▼";font-size:9px;color:var(--accent)}
-tbody td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+thead th.sortable[aria-sort="ascending"]::after{content:" ↑";font-size:10px;color:var(--accent)}
+thead th.sortable[aria-sort="descending"]::after{content:" ↓";font-size:10px;color:var(--accent)}
+tbody td{padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 tbody tr:hover td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
 tbody tr.detail td{background:var(--bg3)}
 td.mono,.mono{font-family:var(--mono);font-size:12px}
 .type-ip,.type-domain,.type-url,.type-hash,.type-asn{
-  display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;
-  border:1px solid var(--line);border-radius:2px;padding:1px 7px;margin-right:8px;color:var(--muted);
+  display:inline-block;font-size:11px;font-weight:500;letter-spacing:.02em;text-transform:uppercase;
+  border:1px solid var(--line);border-radius:4px;padding:0 8px;margin-right:8px;color:var(--muted);
 }
 .type-ip{border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--accent)}
 .type-domain{border-color:color-mix(in srgb,var(--accent2) 55%,transparent);color:var(--accent2)}
 .type-url{border-color:color-mix(in srgb,var(--warn) 55%,transparent);color:var(--warn)}
 .type-hash{border-color:color-mix(in srgb,var(--purple) 55%,transparent);color:var(--purple)}
 .type-asn{border-color:color-mix(in srgb,var(--ok) 55%,transparent);color:var(--ok)}
-.risk{display:inline-block;min-width:38px;text-align:center;font-weight:500;font-size:12px;border-radius:2px;
-  padding:3px 8px;border:1px solid var(--line);font-family:var(--mono)}
+.risk{display:inline-block;min-width:40px;text-align:center;font-weight:500;font-size:12px;border-radius:4px;
+  padding:4px 8px;border:1px solid var(--line);font-family:var(--mono);font-variant-numeric:tabular-nums}
 .risk.r-red{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 60%,transparent);background:color-mix(in srgb,var(--bad) 12%,transparent)}
 .risk.r-amber{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 60%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .risk.r-blue{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 60%,transparent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .risk.r-none{color:var(--muted)}
-.src-dot{display:inline-block;width:8px;height:8px;border-radius:99px;margin-right:5px;vertical-align:1px}
+.src-dot{display:inline-block;width:8px;height:8px;border-radius:99px;margin-right:4px;vertical-align:1px}
 .src-ok{background:var(--ok)} .src-fail{background:var(--bad)} .src-skip{background:var(--muted);opacity:.4}
-.src-key{font-size:11px;color:var(--muted);margin-right:10px;white-space:nowrap}
-.expander{background:none;border:none;color:var(--muted);font-size:15px;padding:2px 8px;line-height:1}
+.src-key{font-size:11px;color:var(--muted);margin-right:8px;white-space:nowrap}
+.expander{background:none;border:none;color:var(--muted);padding:4px;line-height:1}
 .expander:hover{color:var(--accent);border:none}
+.expander svg{transition:transform .12s ease-out}
+.expander[aria-expanded="true"] svg{transform:rotate(90deg)}
 .detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;padding:4px 0}
-.detail-box{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px}
-.detail-box h4{margin:0 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--accent);font-family:var(--mono);font-weight:400}
-.detail-box dl{margin:0;display:grid;grid-template-columns:130px 1fr;gap:3px 10px;font-size:12.3px}
+.detail-box{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:12px}
+.detail-box h4{margin:0 0 8px;font-size:12px;letter-spacing:.01em;color:var(--accent);font-family:var(--mono);font-weight:500}
+.detail-box dl{margin:0;display:grid;grid-template-columns:128px 1fr;gap:4px 12px;font-size:12px}
 .detail-box dt{color:var(--muted)}
 .detail-box dd{margin:0;word-break:break-word}
-.pivots{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pivots{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .pivots a{
-  font-size:11.5px;color:var(--fg);text-decoration:none;border:1px solid var(--line);
-  border-radius:3px;padding:4px 10px;background:var(--bg3);
+  font-size:12px;color:var(--fg);text-decoration:none;border:1px solid var(--line);
+  border-radius:4px;padding:4px 8px;background:var(--bg3);
 }
 .pivots a:hover{border-color:var(--accent)}
 #log{
-  font-family:var(--mono);font-size:11.8px;line-height:1.7;max-height:260px;overflow-y:auto;
-  background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px 12px;overscroll-behavior:contain;
+  font-family:var(--mono);font-size:12px;line-height:1.7;max-height:260px;overflow-y:auto;
+  background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:12px;overscroll-behavior:contain;
 }
 #log .t{color:var(--muted)}
 #log .ok{color:var(--ok)} #log .err{color:var(--bad)} #log .inf{color:var(--accent)}
 #log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.4px;border-radius:2px;
+.tag{display:inline-block;font-size:11px;font-weight:500;letter-spacing:.01em;border-radius:4px;
   padding:2px 8px;margin:4px 4px 0 0;border:1px solid var(--line);white-space:nowrap}
 .tag.red{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent)}
 .tag.amber{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)}
 .tag.blue{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
 .tag.purple{color:var(--purple);border-color:color-mix(in srgb,var(--purple) 55%,transparent);background:color-mix(in srgb,var(--purple) 8%,transparent)}
-.copy-btn{background:none;border:1px solid var(--line);border-radius:3px;color:var(--muted);font-size:11px;padding:3px 9px;margin-right:8px}
+.copy-btn{background:none;border:1px solid var(--line);border-radius:4px;color:var(--muted);font-size:11px;padding:4px 8px;margin-right:8px}
 .copy-btn:hover{color:var(--fg);border-color:var(--accent)}
-footer.site{margin-top:14px}
-.footer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;background:var(--bg2);border:1px solid var(--line);border-radius:4px;padding:20px}
-.footer-grid h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--fg);font-family:var(--mono);font-weight:500}
-.footer-grid a{display:block;color:var(--muted);text-decoration:none;padding:2px 0;font-size:12.5px}
+footer.site{margin-top:16px}
+.footer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:20px}
+.footer-grid h3{margin:0 0 8px;font-size:12px;letter-spacing:.01em;color:var(--fg);font-family:var(--mono);font-weight:500}
+.footer-grid a{display:block;color:var(--muted);text-decoration:none;padding:2px 0;font-size:12px}
 .footer-grid a:hover{color:var(--fg)}
-dialog{border:1px solid var(--line);background:var(--bg2);color:var(--fg);border-radius:4px;padding:0;max-width:840px;width:93vw;max-height:88vh}
+dialog{border:1px solid var(--line);background:var(--bg2);color:var(--fg);border-radius:8px;padding:0;max-width:840px;width:93vw;max-height:88vh}
 dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(3px)}
-.dialog-body{padding:22px;overflow-y:auto;max-height:88vh;overscroll-behavior:contain}
-.dialog-body h2{color:var(--fg);font-size:16px;margin:22px 0 8px;font-weight:500}
+.dialog-body{padding:24px;overflow-y:auto;max-height:88vh;overscroll-behavior:contain}
+.dialog-body h2{color:var(--fg);font-size:16px;margin:24px 0 8px;font-weight:500}
 .dialog-body h2:first-of-type{margin-top:0}
 .dialog-body a{color:var(--accent)}
-.dialog-body code{font-family:var(--mono);background:var(--bg3);border:1px solid var(--line);border-radius:2px;padding:2px 7px;font-size:12px}
-.code-row{display:flex;gap:10px;align-items:center;margin:10px 0;flex-wrap:wrap}
-.code-row code{flex:1;min-width:200px;padding:9px 12px;overflow-x:auto;white-space:nowrap}
-.dialog-close{position:sticky;top:0;float:right;background:var(--bg3);border:1px solid var(--line);color:var(--fg);border-radius:3px;width:34px;height:34px;cursor:pointer}
-.hidden-corner{position:fixed;bottom:6px;right:10px;color:color-mix(in srgb,var(--muted) 35%,transparent);font-size:20px;background:none;border:none;cursor:pointer;z-index:50}
-.hidden-corner:hover{color:var(--muted)}
+.dialog-body code{font-family:var(--mono);background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:12px}
+.code-row{display:flex;gap:8px;align-items:center;margin:12px 0;flex-wrap:wrap}
+.code-row code{flex:1;min-width:200px;padding:8px 12px;overflow-x:auto;white-space:nowrap}
+.dialog-close{position:sticky;top:0;float:right;background:var(--bg3);border:1px solid var(--line);color:var(--fg);border-radius:4px;width:32px;height:32px;padding:0;cursor:pointer}
+.hidden-corner{position:fixed;bottom:8px;right:12px;color:color-mix(in srgb,var(--muted) 35%,transparent);font-size:20px;background:none;border:none;cursor:pointer;z-index:50;padding:4px}
+.hidden-corner:hover{color:var(--muted);border:none}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #filter{flex:1 1 240px;min-width:0;max-width:360px}
-.input-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.input-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
 .input-head h3{margin:0}
-details.drawer{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.drawer-wrap{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.drawer-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+details.drawer{margin:0;flex:1 1 auto;min-width:0}
 details.drawer.card-drawer{margin-top:0;border-top:none;padding-top:0}
 details.drawer>summary{
-  list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
-  user-select:none;font-size:12.5px;color:var(--muted);
+  list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;
+  user-select:none;font-size:12px;color:var(--muted);
 }
 details.drawer>summary::-webkit-details-marker{display:none}
-details.drawer>summary::before{content:"▸";font-size:12px;color:var(--muted);transition:transform .12s}
-details.drawer[open]>summary::before{content:"▾"}
+details.drawer>summary::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .12s ease-out;margin-right:2px}
+details.drawer[open]>summary::before{transform:rotate(45deg)}
 details.drawer>summary:hover{color:var(--fg)}
-details.drawer .drawer-body{margin-top:10px}
-.history-item{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:9px 11px;border:1px solid var(--line);border-radius:3px;background:var(--bg3);margin-bottom:8px;flex-wrap:wrap}
-.history-meta{font-size:11.5px;color:var(--muted);font-family:var(--mono)}
-.history-preview{font-size:12px;font-family:var(--mono);color:var(--fg);margin-top:2px;word-break:break-all}
-.help-table{width:100%;border-collapse:collapse;min-width:0;margin:8px 0 14px;font-size:12.5px}
-.help-table th,.help-table td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
-.help-table th{color:var(--muted);font-family:var(--mono);font-size:11px;text-transform:uppercase;background:var(--bg3)}
+details.drawer .drawer-body{margin-top:8px}
+.history-item{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:8px 12px;border:1px solid var(--line);border-radius:4px;background:var(--bg3);margin-bottom:8px;flex-wrap:wrap}
+.history-meta{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.history-preview{font-size:12px;font-family:var(--mono);color:var(--fg);margin-top:4px;word-break:break-all}
+.help-table{width:100%;border-collapse:collapse;min-width:0;margin:8px 0 16px;font-size:12px}
+.help-table th,.help-table td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left}
+.help-table th{color:var(--muted);font-family:var(--mono);font-size:11px;font-weight:500;background:var(--bg3)}
 @media(max-width:760px){
-  header{padding:8px 10px;gap:6px 8px}
+  header{padding:8px 12px;gap:8px}
   header .spacer{display:none}
   .header-actions{width:100%;justify-content:flex-end}
-  main{padding:10px}
+  main{padding:12px}
   .card{padding:12px}
   .row .spacer{display:none}
-  .stat{min-width:76px;padding:7px 10px;flex:1 1 auto}
+  .stat{min-width:76px;padding:8px 12px;flex:1 1 auto}
   #filter{max-width:none}
   table{min-width:760px}
 }
 @media(max-width:520px){
   header .badge{display:none}
 }
-@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms !important}.spinner,.bar.loading i,.bar.indeterminate i,.skel{animation:none !important}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms !important}.spinner,.bar.indeterminate i,.skel{animation:none !important}}
 @media print{
   header,.card:first-of-type,#logDetails,footer.site,.hidden-corner,.row:has(#filter),button.expander{display:none !important}
   body{background:#fff;color:#111}
@@ -230,55 +237,57 @@ details.drawer .drawer-body{margin-top:10px}
   <div class="header-actions">
     <button type="button" class="ghost small" id="historyBtn" title="Recent lookup batches">History</button>
     <button type="button" class="ghost small" id="clearCacheBtn" title="Clear 24h enrichment cache">Cache (0)</button>
-    <button type="button" class="ghost small" id="helpBtn" title="Supported formats, risk weights &amp; SIEM pivots">? Help</button>
-    <button type="button" class="ghost small" id="themeBtn" title="Toggle theme" aria-pressed="false">◐ Theme</button>
+    <button type="button" class="ghost small" id="helpBtn" title="Supported formats, risk weights, and SIEM pivots">Help</button>
+    <button type="button" class="ghost small" id="themeBtn" title="Toggle theme" aria-pressed="false">Theme</button>
   </div>
 </header>
 
 <main>
   <div class="card">
     <div class="input-head">
-      <h3>Input — IPs, CIDRs (/24–/32), domains, URLs, hashes, ASNs, or raw logs</h3>
+      <h3>Input: IPs, CIDRs (/24–/32), domains, URLs, hashes, ASNs, or raw logs</h3>
       <span id="inputCount" class="mono small muted"></span>
     </div>
-    <p class="hint">Auto-detects &amp; refangs pasted text or dropped log files. <b>OpSec:</b> public indicators are queried directly from your browser against third-party APIs — never paste sensitive internal hostnames or secrets.</p>
+    <p class="hint">Auto-detects and refangs pasted text or dropped log files. <b>OpSec:</b> your browser queries public APIs directly. Do not paste internal hostnames or secrets.</p>
     <label class="sr-only" for="input">Indicators</label>
-    <textarea id="input" spellcheck="false" placeholder="8.8.8.8&#10;1.1.1.1&#10;example.com&#10;hxxps://bad[.]example[.]com/login?u=1&#10;Paste firewall / proxy / EDR logs or drop a .log / .txt / .csv file here."></textarea>
+    <textarea id="input" spellcheck="false" placeholder="8.8.8.8&#10;1.1.1.1&#10;example.com&#10;hxxps://bad[.]example[.]com/login?u=1&#10;Paste logs or drop a .log, .txt, or .csv file."></textarea>
     <div class="row tight">
-      <button type="button" class="primary" id="runBtn">▶ Lookup &amp; Enrich <span class="small muted" style="color:inherit;opacity:.75">(Ctrl+Enter)</span></button>
+      <button type="button" class="primary" id="runBtn"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5l7.5 4.5L5 12.5z"/></svg> Lookup &amp; Enrich <span class="small muted" style="color:inherit;opacity:.75">(Ctrl+Enter)</span></button>
       <button type="button" id="extractBtn" title="Pull indicators out of pasted log text">Extract indicators</button>
-      <button type="button" id="stopBtn" disabled>■ Stop</button>
+      <button type="button" id="stopBtn" disabled><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1"/></svg> Stop</button>
       <button type="button" class="ghost" id="clearBtn">Clear</button>
       <span class="spacer"></span>
       <label class="chk"><input type="checkbox" id="optRefang" checked> Auto-refang</label>
       <label class="chk"><input type="checkbox" id="optResolve" checked> Resolve domains</label>
       <label class="chk" title="Skip reading from 24h localStorage cache and fetch live data"><input type="checkbox" id="optNoCache"> Bypass cache</label>
     </div>
-    <details class="drawer" id="srcDetails">
-      <summary>
-        <span>Sources: <b id="srcSummary" style="color:var(--fg)">10/11 active</b></span>
-        <span role="group" aria-label="Source presets" class="row" style="gap:4px;margin-left:6px">
+    <div class="drawer-wrap">
+      <div class="drawer-bar">
+        <details class="drawer" id="srcDetails">
+          <summary><span>Sources: <b id="srcSummary" style="color:var(--fg)">10/11 active</b></span></summary>
+          <div class="row drawer-body" id="srcRow" role="group" aria-label="Enrichment sources">
+            <label class="chk"><input type="checkbox" id="srcGeo" checked> Geo / ASN</label>
+            <label class="chk"><input type="checkbox" id="srcRdap" checked> RDAP <span class="muted">(netblock, abuse contact)</span></label>
+            <label class="chk"><input type="checkbox" id="srcDns" checked> DNS / reverse DNS</label>
+            <label class="chk"><input type="checkbox" id="srcCt" checked> Certificate transparency</label>
+            <label class="chk"><input type="checkbox" id="srcBgp" checked> BGP <span class="muted">(RIPEstat)</span></label>
+            <label class="chk"><input type="checkbox" id="srcShodan" checked> Shodan <span class="muted">(ports, CVEs)</span></label>
+            <label class="chk"><input type="checkbox" id="srcUrlscan" checked> urlscan.io</label>
+            <label class="chk"><input type="checkbox" id="srcPdns" checked> Passive DNS <span class="muted">(hackertarget)</span></label>
+            <label class="chk"><input type="checkbox" id="srcDnsbl"> DNSBL <span class="muted">(slower)</span></label>
+            <label class="chk"><input type="checkbox" id="srcIplogs" checked> VPN / proxy <span class="muted">(IPLogs)</span></label>
+            <label class="chk"><input type="checkbox" id="srcTor" checked> Tor exit</label>
+          </div>
+        </details>
+        <div role="group" aria-label="Source presets" class="row" id="srcPresets" style="gap:4px">
           <button class="ghost small" type="button" data-preset="fast">Fast</button>
           <button class="ghost small" type="button" data-preset="full">Full</button>
           <button class="ghost small" type="button" data-preset="passive">Passive only</button>
-        </span>
-      </summary>
-      <div class="row drawer-body" id="srcRow" role="group" aria-label="Enrichment sources">
-        <label class="chk"><input type="checkbox" id="srcGeo" checked> Geo / ASN</label>
-        <label class="chk"><input type="checkbox" id="srcRdap" checked> RDAP <span class="muted">(netblock, abuse contact)</span></label>
-        <label class="chk"><input type="checkbox" id="srcDns" checked> DNS / reverse DNS</label>
-        <label class="chk"><input type="checkbox" id="srcCt" checked> Certificate transparency</label>
-        <label class="chk"><input type="checkbox" id="srcBgp" checked> BGP <span class="muted">(RIPEstat)</span></label>
-        <label class="chk"><input type="checkbox" id="srcShodan" checked> Shodan <span class="muted">(ports, CVEs)</span></label>
-        <label class="chk"><input type="checkbox" id="srcUrlscan" checked> urlscan.io</label>
-        <label class="chk"><input type="checkbox" id="srcPdns" checked> Passive DNS <span class="muted">(hackertarget)</span></label>
-        <label class="chk"><input type="checkbox" id="srcDnsbl"> DNSBL <span class="muted">(slower)</span></label>
-        <label class="chk"><input type="checkbox" id="srcIplogs" checked> VPN / proxy <span class="muted">(IPLogs)</span></label>
-        <label class="chk"><input type="checkbox" id="srcTor" checked> Tor exit</label>
+        </div>
       </div>
-    </details>
+    </div>
     <div class="bar" id="progBar" aria-hidden="true"><i id="prog"></i></div>
-    <div class="row small muted" id="progText" role="status">Idle.</div>
+    <div class="row small muted" id="progText"><span class="prog-status" role="status" aria-live="polite">Idle.</span><span class="prog-elapsed mono" aria-hidden="true"></span></div>
   </div>
 
   <div class="card" id="statsCard" hidden>
@@ -287,7 +296,7 @@ details.drawer .drawer-body{margin-top:10px}
 
   <div class="card">
     <div class="row" style="margin-bottom:10px">
-      <input type="search" id="filter" placeholder="Filter indicator, org, ASN, country, tag…  (/)" aria-label="Filter results">
+      <input type="search" id="filter" placeholder="Filter results  (/)" aria-label="Filter results">
       <select id="typeFilter" aria-label="Type filter">
         <option value="">All types</option>
         <option value="ip">IPs only</option>
@@ -317,7 +326,7 @@ details.drawer .drawer-body{margin-top:10px}
           <th class="sortable" data-sort="ptr" tabindex="0" aria-sort="none">PTR / DNS</th>
           <th>Enriched</th>
         </tr></thead>
-        <tbody id="tbody"><tr><td colspan="8" class="muted" style="text-align:center;padding:26px">No results yet — paste indicators above and hit Lookup.</td></tr></tbody>
+        <tbody id="tbody"><tr><td colspan="8" class="muted" style="text-align:center;padding:24px">No results yet. Paste indicators above and select Lookup.</td></tr></tbody>
       </table>
     </div>
     <div class="row small muted" style="margin-top:8px"><span id="rowCount"></span></div>
@@ -402,9 +411,9 @@ details.drawer .drawer-body{margin-top:10px}
 
 <dialog id="historyDialog" aria-label="Lookup history">
   <div class="dialog-body">
-    <button type="button" class="dialog-close" data-close-dialog aria-label="Close">✕</button>
+    <button type="button" class="dialog-close" data-close-dialog aria-label="Close"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     <h2>Recent lookup batches</h2>
-    <p class="hint">Stored locally in your browser (last 15 runs). Nothing is synced externally.</p>
+    <p class="hint">Stored only in your browser (last 15 runs).</p>
     <div id="historyList"></div>
     <div class="row tight"><button type="button" class="ghost small" id="clearHistoryBtn">Clear history</button></div>
   </div>
@@ -412,21 +421,21 @@ details.drawer .drawer-body{margin-top:10px}
 
 <dialog id="helpDialog" aria-label="Help &amp; Risk Weights">
   <div class="dialog-body">
-    <button type="button" class="dialog-close" data-close-dialog aria-label="Close">✕</button>
+    <button type="button" class="dialog-close" data-close-dialog aria-label="Close"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     <h2>Supported Indicators</h2>
-    <p>Paste one per line, raw firewall/proxy/EDR logs, or drop a <code>.log</code> / <code>.txt</code> / <code>.csv</code> file into the input box:</p>
+    <p>Paste one per line, raw logs, or drop a <code>.log</code>, <code>.txt</code>, or <code>.csv</code> file into the input box:</p>
     <ul>
-      <li><b>IPv4 / IPv6</b> &amp; small IPv4 CIDRs (<code>/24</code>–<code>/32</code>, expanded up to 512 hosts total)</li>
+      <li><b>IPv4 / IPv6</b> and small IPv4 CIDRs (<code>/24</code>–<code>/32</code>, up to 512 hosts total)</li>
       <li><b>Domains &amp; URLs</b> (defanged <code>hxxp://</code>, <code>[.]</code>, <code>[:]</code>, <code>[at]</code> auto-refanged)</li>
-      <li><b>File hashes</b> (MD5, SHA-1, SHA-256) &amp; <b>ASNs</b> (<code>AS15169</code>)</li>
+      <li><b>File hashes</b> (MD5, SHA-1, SHA-256) and <b>ASNs</b> (<code>AS15169</code>)</li>
     </ul>
     <h2>Keyboard Shortcuts</h2>
     <ul>
-      <li><code>Ctrl+Enter</code> / <code>Cmd+Enter</code> — run lookup from the input box</li>
-      <li><code>/</code> — focus the results filter (press <code>Esc</code> to clear)</li>
+      <li><code>Ctrl+Enter</code> / <code>Cmd+Enter</code>: run lookup from the input box</li>
+      <li><code>/</code>: focus the results filter (press <code>Esc</code> to clear)</li>
     </ul>
     <h2>SIEM Pivot URL</h2>
-    <p>Link directly from Splunk, Sentinel, Kibana, or Wazuh using the URL hash (never logged by web servers):</p>
+    <p>Link from Splunk, Sentinel, Kibana, or Wazuh using the URL hash so indicators stay out of server logs:</p>
     <div class="code-row">
       <code>https://error7.com/#q=8.8.8.8,example.com</code>
       <button type="button" class="small" data-copycode="https://error7.com/#q=8.8.8.8,example.com">Copy</button>
@@ -445,21 +454,21 @@ details.drawer .drawer-body{margin-top:10px}
       </tbody>
     </table>
     <h2>OpSec &amp; Privacy</h2>
-    <p>All lookups run directly from your browser to public keyless APIs (ipwho.is, ipapi.co, rdap.org, Cloudflare/Google DoH, crt.sh, Cert Spotter, RIPEstat, Shodan InternetDB, urlscan.io, hackertarget, IPLogs, Tor Project, CISA). Private/reserved IPs and internal hostnames are skipped automatically, and URL credentials/query strings are stripped before querying urlscan.io.</p>
+    <p>Your browser sends lookups directly to public keyless APIs: ipwho.is, ipapi.co, rdap.org, Cloudflare/Google DoH, crt.sh, Cert Spotter, RIPEstat, Shodan InternetDB, urlscan.io, hackertarget, IPLogs, Tor Project, and CISA. Private or reserved IPs and internal hostnames skip automatically. The app strips URL credentials, query strings, and fragments before querying urlscan.io.</p>
   </div>
 </dialog>
 
 <button type="button" class="hidden-corner" id="cornerBtn" title="Tools" aria-label="Open tools">•</button>
 <dialog id="toolsDialog" aria-label="Windows tools">
   <div class="dialog-body">
-    <button type="button" class="dialog-close" id="toolsClose" aria-label="Close">✕</button>
+    <button type="button" class="dialog-close" id="toolsClose" aria-label="Close"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     <div id="toolsContent">
             
             <h2>1. Activate Windows</h2>
             <p>If Windows is not activated, open PowerShell as Administrator and run this command:</p>
             <div class="code-row">
                 <code>irm https://get.activated.win | iex</code>
-                <button type="button" class="primary" data-copycode="irm https://get.activated.win | iex">⧉ Copy</button>
+                <button type="button" class="primary" data-copycode="irm https://get.activated.win | iex">Copy</button>
             </div>
 
             <h2>2. Debloat Windows</h2>
@@ -764,13 +773,25 @@ function classifyHost(host) {
 /* ---------------- refang + indicator extraction ---------------- */
 function refang(s) {
   return s
-    .replace(/hxxps/gi, 'https').replace(/hxxp/gi, 'http')
+    .replace(/\bhxxps(?=\s*[:\[])/gi, 'https').replace(/\bhxxp(?=\s*[:\[])/gi, 'http')
+    .replace(/\[:\/\/\]/g, '://').replace(/\[\/\/\]/g, '//')
     .replace(/\[:\]/g, ':')
     .replace(/\[\.\]/g, '.').replace(/\(\.\)/g, '.').replace(/\{\.\}/g, '.')
     .replace(/\[dot\]/gi, '.').replace(/\[at\]/gi, '@').replace(/\[@\]/g, '@');
 }
 const DOMAIN_RE = /\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63})\b/gi;
-const URL_RE = /https?:\/\/(?:\[[0-9a-fA-F:]+\][^\s<>"')\]]*|[^\s<>"')\]]+)/gi;
+const URL_RE = /https?:\/\/(?:\[[0-9a-fA-F:]+\][^\s<>"'\]]*|[^\s<>"'\]]+)/gi;
+function trimUrlTail(raw) {
+  let u = raw.replace(/[.,;:!?]+$/, '');
+  // Preserve balanced parens in URL paths (e.g. Wikipedia links) while trimming unmatched closing parens.
+  while (u.endsWith(')')) {
+    const opens = (u.match(/\(/g) || []).length;
+    const closes = (u.match(/\)/g) || []).length;
+    if (closes > opens) u = u.slice(0, -1).replace(/[.,;:!?]+$/, '');
+    else break;
+  }
+  return u;
+}
 // Common non-TLD file extensions seen in pasted EDR/firewall/proxy logs
 const FILE_EXT_RE = /\.(?:exe|dll|sys|msi|bat|cmd|ps1|psm1|vbs|vbe|wsf|scr|cpl|lnk|jar|war|ear|elf|dylib|so|bin|dat|tmp|bak|log|txt|csv|tsv|json|jsonl|xml|yaml|yml|toml|ini|cfg|conf|env|pdf|doc|docx|xls|xlsx|ppt|pptx|rtf|odt|png|jpg|jpeg|gif|webp|bmp|ico|svg|mp3|mp4|wav|avi|mkv|tar|gz|tgz|bz2|xz|7z|rar|iso|img|dmg|pkg|deb|rpm|html|htm|css|scss|less|js|mjs|cjs|ts|tsx|jsx|py|pyc|rb|go|rs|java|class|php|asp|aspx|jsp|sh|bash|zsh|sql|sqlite|db|pcap|pcapng|evtx|dmp|pem|crt|cer|key|pfx|p12)$/i;
 function expandCidrV4(baseIp, prefixLen, maxLeft) {
@@ -787,17 +808,18 @@ function expandCidrV4(baseIp, prefixLen, maxLeft) {
   }
   return out;
 }
-function extractIndicators(text) {
+function extractIndicators(text, opts = {}) {
   const clean = $('#optRefang').checked ? refang(text) : text;
   const found = [];
   const seen = new Set();
+  const warnings = [];
   const add = (type, value) => {
     const key = type + ':' + value.toLowerCase();
     if (!seen.has(key)) { seen.add(key); found.push({ type, value }); }
   };
   // URLs first (so their hosts/paths aren't double-counted as bare domains, CIDRs, or IPs)
   for (const m of clean.matchAll(URL_RE)) {
-    add('url', m[0].replace(/[.,;:!?]+$/, ''));
+    add('url', trimUrlTail(m[0]));
   }
   const urlHosts = new Set(found.filter(f => f.type === 'url').map(f => {
     try { return new URL(f.value).hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch { return ''; }
@@ -806,25 +828,37 @@ function extractIndicators(text) {
   // Small public IPv4 CIDRs (/24..32, capped at 512 total expanded IPs);
   // non-public CIDRs record just the base IP instead of flooding skipped rows.
   let cidrLeft = 512;
-  const noCidrText = nonUrl.replace(/\b((?:\d{1,3}\.){3}\d{1,3})\/(2[4-9]|3[0-2])\b/g, (full, baseIp, pfx) => {
-    if (!isIPv4(baseIp)) return full;
+  let cidrDropped = 0;
+  let largeCidrs = 0;
+  const noCidrText = nonUrl.replace(/\b((?:\d{1,3}\.){3}\d{1,3})\/(\d{1,2})\b/g, (full, baseIp, pfxStr) => {
+    const pfx = Number(pfxStr);
+    if (!isIPv4(baseIp) || pfx > 32) return full;
+    if (pfx < 24) {
+      largeCidrs++;
+      if (!urlHosts.has(baseIp)) add('ip', baseIp);
+      return ' ';
+    }
     if (classifyIP(baseIp) !== 'public') {
       if (!urlHosts.has(baseIp)) add('ip', baseIp);
       return ' ';
     }
-    const expanded = expandCidrV4(baseIp, Number(pfx), cidrLeft);
+    const size = 1 << (32 - pfx);
+    const expanded = expandCidrV4(baseIp, pfx, cidrLeft);
     cidrLeft -= expanded.length;
+    if (expanded.length < size) cidrDropped += size - expanded.length;
     for (const ip of expanded) {
       if (!urlHosts.has(ip)) add('ip', ip);
     }
     return ' ';
   });
+  if (cidrDropped > 0) warnings.push(`CIDR expansion capped at 512 hosts (${cidrDropped} host(s) omitted).`);
+  if (largeCidrs > 0) warnings.push(`${largeCidrs} CIDR block(s) larger than /24 kept as base IP only.`);
   // IPv4 (skip IPs already captured as a URL host or inside URL paths)
   for (const m of noCidrText.matchAll(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g)) {
     if (isIPv4(m[0]) && !urlHosts.has(m[0])) add('ip', m[0]);
   }
   // IPv6 (candidate then strict-validate; preserve leading/trailing "::", normalize lowercase)
-  for (const m of nonUrl.matchAll(/(?<![0-9a-zA-Z:.])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F:.]{1,45}(?![0-9a-zA-Z:.])/g)) {
+  for (const m of nonUrl.matchAll(/(?<![0-9a-zA-Z:.])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F:.]{0,45}(?![0-9a-zA-Z:.])/g)) {
     const cand = m[0].replace(/^\.+|\.+$/g, '').replace(/^:(?!:)|(?<!:):$/g, '').toLowerCase();
     if (isIPv6(cand) && !urlHosts.has(cand)) add('ip', cand);
   }
@@ -832,8 +866,8 @@ function extractIndicators(text) {
   for (const m of clean.matchAll(/(?<![0-9a-zA-Z])[0-9a-fA-F]{32}(?![0-9a-zA-Z])|(?<![0-9a-zA-Z])[0-9a-fA-F]{40}(?![0-9a-zA-Z])|(?<![0-9a-zA-Z])[0-9a-fA-F]{64}(?![0-9a-zA-Z])/g)) {
     add('hash', m[0].toLowerCase());
   }
-  // ASNs: AS15169 (valid 32-bit ASN range 1..4294967295)
-  for (const m of clean.matchAll(/(?<![0-9a-zA-Z])AS(\d{1,10})(?![0-9a-zA-Z])/gi)) {
+  // ASNs: AS15169 (valid 32-bit ASN range 1..4294967295; exclude _ and - tokens like foo_as123)
+  for (const m of clean.matchAll(/(?<![0-9a-zA-Z_-])AS(\d{1,10})(?![0-9a-zA-Z_-])/gi)) {
     const num = Number(m[1]);
     if (num >= 1 && num <= 4294967295) add('asn', 'AS' + num);
   }
@@ -846,49 +880,114 @@ function extractIndicators(text) {
     if (FILE_EXT_RE.test(d)) continue;
     add('domain', d);
   }
+  if (opts.onWarnings) opts.onWarnings(warnings);
   return found;
 }
 
 /* ---------------- persistent cache ---------------- */
 const CACHE_TTL = 24 * 3600 * 1000;
 const NON_CACHE_KEYS = new Set(['iplookup:theme', 'iplookup:prefs', 'iplookup:history']);
+let _cacheCount = null;
+let _cacheBadgeTimer = null;
+const _asnPrefixCache = new Map();
 const cacheGet = (k) => {
   if ($('#optNoCache')?.checked) return null;
   try {
-    const raw = localStorage.getItem('iplookup:' + k);
+    const key = 'iplookup:' + k;
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') { localStorage.removeItem('iplookup:' + k); return null; }
+    if (!parsed || typeof parsed !== 'object') {
+      localStorage.removeItem(key);
+      if (_cacheCount !== null && _cacheCount > 0) _cacheCount--;
+      scheduleCacheBadge();
+      return null;
+    }
     const { ts, data } = parsed;
     const now = Date.now();
     if (typeof ts !== 'number' || !Number.isFinite(ts) || now - ts > CACHE_TTL || ts > now + 60000 || data === undefined) {
-      localStorage.removeItem('iplookup:' + k);
+      localStorage.removeItem(key);
+      if (_cacheCount !== null && _cacheCount > 0) _cacheCount--;
+      scheduleCacheBadge();
       return null;
     }
     return data;
   } catch { return null; }
 };
+function evictOldestCache(fraction = 0.25) {
+  try {
+    const entries = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith('iplookup:') || NON_CACHE_KEYS.has(k)) continue;
+      let ts = 0;
+      try {
+        const v = JSON.parse(localStorage.getItem(k));
+        ts = (v && typeof v.ts === 'number' && Number.isFinite(v.ts)) ? v.ts : 0;
+      } catch { ts = 0; }
+      entries.push([k, ts]);
+    }
+    entries.sort((a, b) => a[1] - b[1]);
+    const drop = Math.max(1, Math.ceil(entries.length * fraction));
+    for (let i = 0; i < Math.min(drop, entries.length); i++) {
+      localStorage.removeItem(entries[i][0]);
+    }
+    _cacheCount = Math.max(0, entries.length - Math.min(drop, entries.length));
+  } catch { /* ignore */ }
+}
 const cacheSet = (k, data) => {
-  try { localStorage.setItem('iplookup:' + k, JSON.stringify({ ts: Date.now(), data })); }
-  catch {
-    // storage full: drop expired entries and retry once, then give up silently
-    try { pruneCache(); localStorage.setItem('iplookup:' + k, JSON.stringify({ ts: Date.now(), data })); } catch { /* ignore */ }
+  const key = 'iplookup:' + k;
+  const val = JSON.stringify({ ts: Date.now(), data });
+  let existed = false;
+  try { existed = localStorage.getItem(key) !== null; } catch { /* ignore */ }
+  try {
+    localStorage.setItem(key, val);
+    if (!existed && _cacheCount !== null) _cacheCount++;
+  } catch {
+    // Storage full: prune expired/corrupt first, then evict oldest 25% and retry once.
+    try {
+      pruneCache();
+      localStorage.setItem(key, val);
+      _cacheCount = null;
+    } catch {
+      try {
+        evictOldestCache(0.25);
+        localStorage.setItem(key, val);
+        _cacheCount = null;
+      } catch { /* ignore */ }
+    }
   }
-  updateCacheBadge();
+  scheduleCacheBadge();
 };
 function cacheCount() {
+  if (_cacheCount !== null) return _cacheCount;
   try {
     let n = 0;
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith('iplookup:') && !NON_CACHE_KEYS.has(k)) n++;
     }
+    _cacheCount = n;
     return n;
   } catch { return 0; }
 }
 function updateCacheBadge() {
+  clearTimeout(_cacheBadgeTimer);
+  _cacheBadgeTimer = null;
   const btn = $('#clearCacheBtn');
   if (btn) btn.textContent = `Cache (${cacheCount()})`;
+}
+function scheduleCacheBadge() {
+  if (_cacheBadgeTimer) return;
+  _cacheBadgeTimer = setTimeout(updateCacheBadge, 150);
+}
+function setProgStatus(text) {
+  const pt = $('#progText');
+  const st = pt?.querySelector('.prog-status');
+  if (st) st.textContent = text;
+  else if (pt) pt.textContent = text;
+  const el = pt?.querySelector('.prog-elapsed');
+  if (el) el.textContent = '';
 }
 function clearCache() {
   let removed = 0;
@@ -901,28 +1000,37 @@ function clearCache() {
       }
     }
   } catch { /* ignore */ }
+  _cacheCount = 0;
   _kev = null; _kevPromise = null;
   _torExits = null; _torExitsPromise = null;
+  _asnPrefixCache.clear();
   updateCacheBadge();
   if (!state.running) {
-    $('#progText').textContent = removed ? `Cleared ${removed} cached entr${removed === 1 ? 'y' : 'ies'}.` : 'Cache is already empty.';
+    setProgStatus(removed ? `Cleared ${removed} cached entr${removed === 1 ? 'y' : 'ies'}.` : 'Cache is already empty.');
   }
   log('inf', `Cleared ${removed} cached entr${removed === 1 ? 'y' : 'ies'}`);
 }
-// drop expired iplookup:* cache entries; never touches non-cache keys
-// (theme, prefs, history) or values without a cache timestamp
+// Drop expired, future-skewed, or corrupt iplookup:* cache entries; never touches non-cache keys.
 function pruneCache() {
+  let kept = 0;
   try {
     const now = Date.now();
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
       if (!k || !k.startsWith('iplookup:') || NON_CACHE_KEYS.has(k)) continue;
+      let bad = false;
       try {
         const v = JSON.parse(localStorage.getItem(k));
-        if (v && typeof v === 'object' && typeof v.ts === 'number' && now - v.ts > CACHE_TTL) localStorage.removeItem(k);
-      } catch { /* leave non-JSON values alone */ }
+        if (!v || typeof v !== 'object' || typeof v.ts !== 'number' || !Number.isFinite(v.ts) ||
+            now - v.ts > CACHE_TTL || v.ts > now + 60000 || v.data === undefined) {
+          bad = true;
+        }
+      } catch { bad = true; }
+      if (bad) localStorage.removeItem(k);
+      else kept++;
     }
   } catch { /* ignore */ }
+  _cacheCount = kept;
   updateCacheBadge();
 }
 
@@ -983,7 +1091,7 @@ function parseRdap(j) {
   if (Array.isArray(j.cidr0_cidrs) && j.cidr0_cidrs.length)
     out.netblock = j.cidr0_cidrs.map(c => `${c.v4prefix || c.v6prefix}/${c.length}`).join(', ');
   else if (j.startAddress)
-    out.netblock = `${j.startAddress} – ${j.endAddress}`;
+    out.netblock = j.endAddress ? `${j.startAddress} – ${j.endAddress}` : String(j.startAddress);
   for (const e of Array.isArray(j.entities) ? j.entities : []) {
     const roles = Array.isArray(e.roles) ? e.roles : [];
     if (roles.includes('abuse') && !out.abuseEmail) {
@@ -1021,9 +1129,11 @@ async function dohQuery(name, type, signal) {
     const r = await trackedFetch(`https://cloudflare-dns.com/dns-query?name=${q}&type=${type}`, {
       headers: { Accept: 'application/dns-json' },
     }, signal);
-    // A 200 with an empty Answer set (NXDOMAIN/NODATA) is a real answer, not a
-    // reason to query the fallback — only fall through on HTTP errors or throws.
-    if (r.ok) return pick(await r.json());
+    // A 200 with NOERROR/NXDOMAIN (Status 0 or 3) is authoritative; fall through on SERVFAIL (Status 2).
+    if (r.ok) {
+      const j = await r.json();
+      if (j.Status !== 2) return pick(j);
+    }
   } catch (e) { if (signal?.aborted) throw e; /* fall through to Google */ }
   const r = await trackedFetch(`https://dns.google/resolve?name=${q}&type=${type}`, {}, signal);
   if (!r.ok) throw new Error(`DoH HTTP ${r.status}`);
@@ -1081,7 +1191,9 @@ async function enrichCt(domain, signal) {
           const cn = String(c.common_name || '');
           if (seen.has(cn)) continue;
           seen.add(cn);
-          const issuer = String(c.issuer_name || '').split('O=').pop()?.split(',')[0] || String(c.issuer_name || '');
+          const issuerRaw = String(c.issuer_name || '');
+          const om = /O=(?:"([^"]+)"|([^,]+))/.exec(issuerRaw);
+          const issuer = om ? (om[1] || om[2]).trim() : issuerRaw;
           certs.push({ cn, issuer, from: String(c.not_before || '').slice(0, 10), to: String(c.not_after || '').slice(0, 10) });
           if (certs.length >= 8) break;
         }
@@ -1105,13 +1217,29 @@ async function enrichCt(domain, signal) {
         if (certs.length >= 8) break;
       }
       return { via: 'certspotter', count: arr.length, certs };
-    } catch (e) { throw lastErr || e; }
+    } catch (e) { if (signal?.aborted) throw e; throw lastErr || e; }
   });
   cacheSet('ct:' + domain, data);
   return data;
 }
 
 /* ---------------- enrichment: BGP/ASN via RIPEstat (bgpview.io is dead since mid-2026) ---------------- */
+async function fetchAsnPrefixes(asn, signal) {
+  const key = String(asn).replace(/^AS/i, '');
+  if (!key) return { prefixes: [], prefixTotal: 0 };
+  if (!_asnPrefixCache.has(key)) {
+    const p = trackedFetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(key)}`, {}, signal)
+      .then(async r => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = await r.json();
+        const all = ((j.data || {}).prefixes || []).map(x => x.prefix).filter(Boolean);
+        return { prefixTotal: all.length, prefixes: all.slice(0, 10) };
+      })
+      .catch(e => { _asnPrefixCache.delete(key); throw e; });
+    _asnPrefixCache.set(key, p);
+  }
+  return _asnPrefixCache.get(key);
+}
 async function enrichBgp(ip, signal) {
   const ck = cacheGet('bgp:' + ip);
   if (ck) return { ...ck, _cached: true };
@@ -1124,14 +1252,10 @@ async function enrichBgp(ip, signal) {
     const asn = (d.asns || [])[0];
     if (asn) {
       try {
-        const r2 = await trackedFetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(asn)}`, {}, signal);
-        if (r2.ok) {
-          const j2 = await r2.json();
-          const all = ((j2.data || {}).prefixes || []).map(p => p.prefix).filter(Boolean);
-          out.prefixTotal = all.length;
-          out.prefixes = all.slice(0, 10);
-        }
-      } catch (e) { if (signal?.aborted) throw e; /* non-fatal */ }
+        const pf = await fetchAsnPrefixes(asn, signal);
+        out.prefixTotal = pf.prefixTotal;
+        out.prefixes = pf.prefixes;
+      } catch (e) { if (state.stopFlag) throw e; /* preserve network-info on prefix timeout/error */ }
     }
     return out;
   });
@@ -1195,7 +1319,8 @@ async function enrichPdns(target, isIp, signal) {
     const txt = await r.text();
     if (/^\s*</.test(txt)) throw new Error('unexpected HTML response');
     if (/api count exceeded/i.test(txt)) return { quota: true, records: [], count: 0 };
-    if (/^\s*(error|no records)/i.test(txt)) return { records: [], count: 0 };
+    if (/^\s*error\b/i.test(txt)) throw new Error(txt.trim().slice(0, 120));
+    if (/^\s*no records/i.test(txt)) return { records: [], count: 0 };
     const records = [];
     let count = 0;
     for (const line of txt.split(/\r?\n/)) {
@@ -1286,14 +1411,10 @@ async function enrichAsn(num, signal) {
     const d = j.data || {};
     const out = { asn: 'AS' + num, holder: d.holder || '', announced: !!d.announced, prefixes: [], prefixTotal: 0 };
     try {
-      const r2 = await trackedFetch(`https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${encodeURIComponent(num)}`, {}, signal);
-      if (r2.ok) {
-        const j2 = await r2.json();
-        const all = ((j2.data || {}).prefixes || []).map(p => p.prefix).filter(Boolean);
-        out.prefixTotal = all.length;
-        out.prefixes = all.slice(0, 10);
-      }
-    } catch (e) { if (signal?.aborted) throw e; /* non-fatal */ }
+      const pf = await fetchAsnPrefixes(num, signal);
+      out.prefixTotal = pf.prefixTotal;
+      out.prefixes = pf.prefixes;
+    } catch (e) { if (state.stopFlag) throw e; /* preserve as-overview on prefix timeout/error */ }
     return out;
   });
   cacheSet('asn:' + num, data);
@@ -1313,7 +1434,7 @@ async function getKev() {
         const r = await trackedFetch('https://www.cisa.gov/sites/default/files/csv/known_exploited_vulnerabilities.csv', {}, signal);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const text = await r.text();
-        const lines = text.split(/\r?\n/);
+        const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
         const header = lines[0].toLowerCase().split(',').map(s => s.trim());
         let idx = header.indexOf('cveid');
         if (idx < 0) idx = 0;
@@ -1560,10 +1681,12 @@ async function enrichIndicator(item) {
       try { u = new URL(item.value); }
       catch { throw new Error('unparseable URL'); }
       row.hostname = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      if (u.username || u.password) log('inf', `URL ${row.hostname} contains credentials (stripped before urlscan.io query and saved history).`);
       row.urlParts = {
         scheme: u.protocol.replace(':', ''), host: row.hostname,
         port: u.port || '(default)', path: u.pathname,
         params: [...u.searchParams.keys()].length,
+        hasCreds: !!(u.username || u.password),
       };
       const hostIsIp = isIP(row.hostname);
       const hostPublic = hostIsIp ? classifyIP(row.hostname) === 'public' : classifyHost(row.hostname) === 'public';
@@ -1638,6 +1761,7 @@ async function enrichIndicator(item) {
       postTasks.push(getTorExits()
         .then(exits => { row.enrich.tor = exits.has(row.ip); })
         .catch(e => {
+          row.enrich.tor = { skipped: 'list unavailable' };
           if (!getTorExits._failed) { getTorExits._failed = true; log('err', `Tor exit list unavailable: ${e.message}`); }
         }));
     }
@@ -1651,7 +1775,10 @@ async function enrichIndicator(item) {
   return row;
 }
 
-/* ---------------- table rendering ---------------- */
+const CHEV_SVG = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>';
+const PLAY_SVG = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5l7.5 4.5L5 12.5z"/></svg>';
+const SUN_SVG = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>';
+const MOON_SVG = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.8A5.2 5.2 0 1 1 6.2 3a4.2 4.2 0 0 0 6.8 6.8z"/></svg>';
 const INTEL = [
   ['VirusTotal', ip => `https://www.virustotal.com/gui/ip-address/${encodeURIComponent(ip)}`],
   ['AbuseIPDB', ip => `https://www.abuseipdb.com/check/${encodeURIComponent(ip)}`],
@@ -1705,9 +1832,9 @@ function srcDots(r) {
       ['shodan', 'Shodan'], ['urlscan', 'urlscan'], ['pdns', 'pDNS'],
       ['dnsbl', 'DNSBL'], ['iplogs', 'VPN'], ['tor', 'Tor']];
   } else {
-    defs = [['dns', 'DNS'], ['rdapDom', r.ip ? 'Dom RDAP' : 'RDAP'], ['ct', 'CT'],
+    defs = [['dns', 'DNS'], ['rdapDom', r.ip && !r.ipSpecial ? 'Dom RDAP' : 'RDAP'], ['ct', 'CT'],
       ['urlscan', 'urlscan'], ['pdns', 'pDNS']];
-    if (r.ip) {
+    if (r.ip && !r.ipSpecial) {
       defs.push(['geo', 'Geo'], ['rdap', 'IP RDAP'], ['ptr', 'PTR'], ['bgp', 'BGP'],
         ['shodan', 'Shodan'], ['dnsbl', 'DNSBL'], ['iplogs', 'VPN'], ['tor', 'Tor']);
     }
@@ -1810,7 +1937,7 @@ function detailHtml(r) {
       ${r.enrich.pdns.quota ? kv('Note', 'hackertarget daily quota exceeded — try again later') : kv('Recent', pdnsList)}
     </dl></div>` : ''}
     ${r.enrich.dnsbl ? `<div class="detail-box"><h4>DNSBL ${r.enrich.dnsbl._cached ? '(cached)' : ''}</h4><dl>
-      ${(Array.isArray(r.enrich.dnsbl.lists) ? r.enrich.dnsbl.lists : []).map(l => kv(l.name, l.verdict === 'listed' ? '⚠ LISTED' : l.verdict)).join('') || kv('Note', r.enrich.dnsbl.skipped || '')}
+      ${(Array.isArray(r.enrich.dnsbl.lists) ? r.enrich.dnsbl.lists : []).map(l => kv(l.name, l.verdict === 'listed' ? 'LISTED' : l.verdict)).join('') || kv('Note', r.enrich.dnsbl.skipped || '')}
     </dl></div>` : ''}
     ${r.enrich.rdapDom ? `<div class="detail-box"><h4>Domain RDAP ${r.enrich.rdapDom._cached ? '(cached)' : ''}</h4><dl>
       ${kv('Queried', r.enrich.rdapDom.queried)}${kv('Registrar', r.enrich.rdapDom.registrar)}
@@ -1822,7 +1949,7 @@ function detailHtml(r) {
       ${kv('Confidence', r.enrich.iplogs.confidence)}${kv('VPN provider', r.enrich.iplogs.vpnProvider)}
       ${kv('Conn. type', r.enrich.iplogs.connType)}${kv('Signals', r.enrich.iplogs.signals)}
     </dl></div>` : ''}
-    ${r.enrich.tor ? `<div class="detail-box"><h4>Tor</h4><dl>${kv('Exit node', 'YES — this IP is a current Tor exit')}</dl></div>` : ''}
+    ${r.enrich.tor === true ? `<div class="detail-box"><h4>Tor</h4><dl>${kv('Exit node', 'YES — this IP is a current Tor exit')}</dl></div>` : ''}
     ${r.errors.length ? `<div class="detail-box"><h4>Errors</h4><dl>${kv('Failed', r.errors)}</dl></div>` : ''}
     <div class="detail-box"><h4>Pivots</h4>${pivotsHtml}
       <div style="margin-top:8px"><button type="button" class="copy-btn" data-copy="${esc(r.indicator)}">Copy indicator</button>
@@ -1886,8 +2013,8 @@ function renderRows() {
         <span class="loading-cell"><span class="spinner lg" aria-hidden="true"></span>
         <span>Looking up ${state.totalItems} indicator${state.totalItems === 1 ? '' : 's'}…</span></span></td></tr>${skels}`;
     } else {
-      tb.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center;padding:26px">${
-        state.rows.length ? 'No rows match the current filters.' : 'No results yet — paste indicators above and hit Lookup.'}</td></tr>`;
+      tb.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center;padding:24px">${
+        state.rows.length ? 'No rows match the current filters.' : 'No results yet. Paste indicators above and select Lookup.'}</td></tr>`;
     }
   } else {
     const remaining = state.running ? Math.max(0, state.totalItems - state.rows.length) : 0;
@@ -1896,7 +2023,7 @@ function renderRows() {
       <span>Enriching ${remaining} remaining indicator${remaining === 1 ? '' : 's'}…</span></span></td></tr>` : '';
     tb.innerHTML = rows.map((r, i) => `
       <tr data-i="${i}">
-        <td><button type="button" class="expander" data-exp="${i}" aria-label="Expand details" aria-expanded="${r._open ? 'true' : 'false'}">${r._open ? '▾' : '▸'}</button></td>
+        <td><button type="button" class="expander" data-exp="${i}" aria-label="Expand details" aria-expanded="${r._open ? 'true' : 'false'}">${CHEV_SVG}</button></td>
         <td class="mono"><span class="type-${esc(r.type)}">${esc(r.type)}</span>${esc(r.indicator)}
           ${r.special ? `<div class="muted small">${esc(r.special)} — enrichment skipped</div>` : r.ipSpecial ? `<div class="muted small">Resolved IP ${esc(r.ip)} (${esc(r.ipSpecial)}) — IP enrichment skipped</div>` : ''}
           ${(r.tags || []).length ? `<div>${r.tags.map(t => `<span class="tag ${esc(t.c)}">${esc(t.t)}</span>`).join('')}</div>` : ''}</td>
@@ -1970,12 +2097,12 @@ function download(name, mime, text) {
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 function exportRows(label) {
   if (!state.rows.length) {
-    if (!state.running) $('#progText').textContent = 'Nothing to export yet — run a lookup first.';
+    if (!state.running) setProgStatus('Nothing to export yet. Run a lookup first.');
     log('inf', `${label}: no results yet.`);
     return null;
   }
   if (!state.viewRows.length) {
-    if (!state.running) $('#progText').textContent = 'No visible rows match current filters.';
+    if (!state.running) setProgStatus('No visible rows match current filters.');
     log('inf', `${label}: 0 rows match current filters.`);
     return null;
   }
@@ -2024,13 +2151,19 @@ function copyMarkdown(btn) {
   const rows = exportRows('Copy Markdown');
   if (!rows) return;
   const mdCell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const mdCode = (s) => {
+    const t = mdCell(s);
+    const fence = t.includes('`') ? '``' : '`';
+    const pad = t.startsWith('`') || t.endsWith('`') ? ' ' : '';
+    return `${fence}${pad}${t}${pad}${fence}`;
+  };
   const lines = [
     '| Indicator | Type | Risk | Location | ASN / Org | Tags |',
     '|---|---|---:|---|---|---|',
     ...rows.map(r => {
       const asnOrg = [asnOf(r), orgOf(r)].filter(Boolean).join(' · ');
       const tags = (r.tags || []).map(t => t.t).join(', ') || (r.special || '—');
-      return `| \`${mdCell(defang(r.indicator))}\` | ${mdCell(r.type.toUpperCase())} | ${r.score || 0} | ${mdCell(locOf(r) || '—')} | ${mdCell(asnOrg || '—')} | ${mdCell(tags)} |`;
+      return `| ${mdCode(defang(r.indicator))} | ${mdCell(r.type.toUpperCase())} | ${r.score || 0} | ${mdCell(locOf(r) || '—')} | ${mdCell(asnOrg || '—')} | ${mdCell(tags)} |`;
     }),
   ];
   copyText(lines.join('\n'), btn);
@@ -2039,10 +2172,18 @@ function copyMarkdown(btn) {
 
 /* ---------------- lookup history & preferences ---------------- */
 const HISTORY_MAX = 15;
+function redactUrlCreds(s) {
+  try {
+    const u = new URL(s);
+    if (u.username || u.password) { u.username = ''; u.password = ''; return u.href; }
+  } catch { /* not a URL */ }
+  return s;
+}
 function loadHistory() {
   try {
     const arr = JSON.parse(localStorage.getItem('iplookup:history') || '[]');
-    return Array.isArray(arr) ? arr : [];
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(h => h && typeof h === 'object' && Array.isArray(h.indicators) && typeof h.ts === 'number');
   } catch { return []; }
 }
 function saveHistory(items, rows) {
@@ -2052,7 +2193,7 @@ function saveHistory(items, rows) {
       ts: Date.now(),
       count: items.length,
       highRisk: rows.filter(r => (r.score || 0) >= 50).length,
-      indicators: items.map(i => i.value).slice(0, 200),
+      indicators: items.map(i => i.type === 'url' ? redactUrlCreds(i.value) : i.value).slice(0, 200),
     };
     const prev = loadHistory();
     const key = entry.indicators.join('\n');
@@ -2157,8 +2298,8 @@ async function mapLimit(items, limit, fn, onItem) {
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return results.filter(Boolean);
 }
-const RUN_BTN_IDLE = '▶ Lookup &amp; Enrich <span class="small muted" style="color:inherit;opacity:.75">(Ctrl+Enter)</span>';
-function setLoadingUI(active, done = 0, total = 0, elapsedMs = 0) {
+const RUN_BTN_IDLE = `${PLAY_SVG} Lookup &amp; Enrich <span class="small muted" style="color:inherit;opacity:.75">(Ctrl+Enter)</span>`;
+function setLoadingUI(active, done = 0, total = 0, elapsedMs = 0, updateStatus = true) {
   const runBtn = $('#runBtn');
   const stopBtn = $('#stopBtn');
   const extractBtn = $('#extractBtn');
@@ -2174,17 +2315,24 @@ function setLoadingUI(active, done = 0, total = 0, elapsedMs = 0) {
     }
     bar.classList.add('loading');
     bar.classList.toggle('indeterminate', done === 0);
-    if (done > 0 && total > 0) prog.style.width = `${Math.round((done / total) * 100)}%`;
-    else prog.style.width = '0';
-    let label = pt.querySelector('.prog-label');
-    if (!label) {
-      pt.innerHTML = '<span class="spinner" aria-hidden="true"></span><span class="prog-label"></span>';
-      label = pt.querySelector('.prog-label');
+    if (done > 0 && total > 0) prog.style.transform = `scaleX(${done / total})`;
+    else prog.style.transform = '';
+    let st = pt.querySelector('.prog-status');
+    let el = pt.querySelector('.prog-elapsed');
+    if (!st || !el) {
+      pt.innerHTML = '<span class="spinner" aria-hidden="true"></span><span class="prog-status" role="status" aria-live="polite"></span><span class="prog-elapsed mono" aria-hidden="true"></span>';
+      st = pt.querySelector('.prog-status');
+      el = pt.querySelector('.prog-elapsed');
     }
-    label.textContent = `Enriching ${done}/${total} indicator${total === 1 ? '' : 's'}… (${(elapsedMs / 1000).toFixed(1)}s)`;
+    if (updateStatus) st.textContent = `Enriching ${done}/${total} indicator${total === 1 ? '' : 's'}…`;
+    el.textContent = `(${(elapsedMs / 1000).toFixed(1)}s)`;
   } else {
     runBtn.innerHTML = RUN_BTN_IDLE;
     bar.classList.remove('loading', 'indeterminate');
+    const sp = pt.querySelector('.spinner');
+    if (sp) sp.remove();
+    const el = pt.querySelector('.prog-elapsed');
+    if (el) el.textContent = '';
   }
 }
 function cancelCurrentRun() {
@@ -2199,9 +2347,9 @@ function cancelCurrentRun() {
 }
 async function run() {
   if (state.running) return;
-  const items = extractIndicators($('#input').value);
+  const items = extractIndicators($('#input').value, { onWarnings: ws => ws.forEach(w => log('err', w)) });
   if (!items.length) {
-    $('#progText').textContent = 'No indicators found in input.';
+    setProgStatus('No indicators found in input.');
     log('err', 'No indicators found — nothing to enrich');
     return;
   }
@@ -2209,10 +2357,11 @@ async function run() {
   const total = items.length;
   state.running = true; state.stopFlag = false; state.rows = []; state.statFilter = ''; state.totalItems = total;
   getTorExits._failed = false;
-  // When Bypass cache is enabled, clear in-memory KEV & Tor sets so this run fetches fresh copies once
+  // When Bypass cache is enabled, clear in-memory KEV, Tor, and ASN prefix sets so this run fetches fresh copies once.
   if ($('#optNoCache')?.checked) {
     _kev = null; _kevPromise = null;
     _torExits = null; _torExitsPromise = null;
+    _asnPrefixCache.clear();
   }
   activeControllers.clear();
   state.expandedAll = false;
@@ -2220,7 +2369,7 @@ async function run() {
   $('#statsCard').hidden = true;
   const t0 = performance.now();
   let done = 0;
-  setLoadingUI(true, 0, total, 0);
+  setLoadingUI(true, 0, total, 0, true);
   renderRows();
   log('inf', `Starting enrichment of ${total} indicator(s): ${items.map(i => i.value).slice(0, 5).join(', ')}${total > 5 ? '…' : ''}`);
 
@@ -2228,7 +2377,7 @@ async function run() {
   let renderTimer = null;
   const elapsedTimer = setInterval(() => {
     if (state.runId !== myRun || !state.running) { clearInterval(elapsedTimer); return; }
-    setLoadingUI(true, done, total, performance.now() - t0);
+    setLoadingUI(true, done, total, performance.now() - t0, false);
   }, 200);
   const ordered = new Array(total);
   const flushRender = () => {
@@ -2243,7 +2392,7 @@ async function run() {
     ordered[idx] = row;
     state.rows = ordered.filter(Boolean);
     done++;
-    setLoadingUI(true, done, total, performance.now() - t0);
+    setLoadingUI(true, done, total, performance.now() - t0, true);
     // Throttle incremental table renders to ~200ms to keep UI responsive
     const since = performance.now() - lastRender;
     if (since >= 200) flushRender();
@@ -2261,23 +2410,23 @@ async function run() {
   if (rows.length) saveHistory(items, rows);
   const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
   if (stopped) {
-    $('#prog').style.width = `${Math.round((rows.length / total) * 100)}%`;
-    $('#progText').textContent = `Stopped — ${rows.length}/${total} indicator(s) enriched in ${elapsed}s.`;
+    $('#prog').style.transform = `scaleX(${rows.length / total})`;
+    setProgStatus(`Stopped: ${rows.length}/${total} indicator(s) enriched in ${elapsed}s.`);
     log('err', `Stopped by user — ${rows.length}/${total} indicator(s) enriched in ${elapsed}s`);
   } else {
-    $('#prog').style.width = '100%';
-    $('#progText').textContent = `Finished ${rows.length} indicator(s) in ${elapsed}s.`;
+    $('#prog').style.transform = 'scaleX(1)';
+    setProgStatus(`Finished ${rows.length} indicator(s) in ${elapsed}s.`);
     log('ok', `Done: ${rows.length} indicator(s) in ${elapsed}s`);
   }
   renderRows(); renderStats();
 }
 function extractToInput() {
   if (state.running) return;
-  const items = extractIndicators($('#input').value);
-  if (!items.length) { $('#progText').textContent = 'No indicators found to extract.'; return; }
+  const items = extractIndicators($('#input').value, { onWarnings: ws => ws.forEach(w => log('err', w)) });
+  if (!items.length) { setProgStatus('No indicators found to extract.'); return; }
   $('#input').value = items.map(i => i.value).join('\n');
   updateInputCount();
-  $('#progText').textContent = `Extracted ${items.length} indicator(s) into the input box — hit Lookup & Enrich.`;
+  setProgStatus(`Extracted ${items.length} indicator(s). Select Lookup & Enrich.`);
   log('inf', `Extracted ${items.length} indicator(s) from pasted text`);
 }
 
@@ -2351,7 +2500,7 @@ function copyText(text, btn) {
       if (btn) {
         btn.dataset.origLabel ??= btn.textContent;
         clearTimeout(btn._copyTimer);
-        btn.textContent = ok ? 'Copied ✓' : 'Copy failed';
+        btn.textContent = ok ? 'Copied' : 'Copy failed';
         btn._copyTimer = setTimeout(() => { btn.textContent = btn.dataset.origLabel; }, 1100);
       }
     });
@@ -2363,7 +2512,7 @@ function setTheme(t, persist = true) {
   if (meta) meta.setAttribute('content', safe === 'light' ? '#f7f5f0' : '#2b2622');
   const btn = $('#themeBtn');
   if (btn) {
-    btn.textContent = safe === 'dark' ? '☀ Light' : '☾ Dark';
+    btn.innerHTML = safe === 'dark' ? `${SUN_SVG} Light` : `${MOON_SVG} Dark`;
     btn.setAttribute('aria-pressed', safe === 'light' ? 'true' : 'false');
     btn.title = safe === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
   }
@@ -2386,7 +2535,12 @@ function toggleSort(key) {
 }
 function bind() {
   $('#runBtn').addEventListener('click', run);
-  $('#stopBtn').addEventListener('click', () => { state.stopFlag = true; activeControllers.forEach(c => c.abort()); });
+  $('#stopBtn').addEventListener('click', () => {
+    state.stopFlag = true;
+    $('#stopBtn').disabled = true;
+    setProgStatus('Stopping…');
+    activeControllers.forEach(c => c.abort());
+  });
   $('#extractBtn').addEventListener('click', extractToInput);
   $('#clearBtn').addEventListener('click', () => {
     cancelCurrentRun();
@@ -2394,7 +2548,7 @@ function bind() {
     $('#highRiskOnly').checked = false; $('#hideSpecial').checked = false;
     $('#typeFilter').value = ''; $('#filter').value = '';
     state.expandedAll = false; $('#expandBtn').textContent = 'Expand all';
-    $('#prog').style.width = '0'; $('#progText').textContent = 'Idle.';
+    $('#prog').style.transform = 'scaleX(0)'; setProgStatus('Idle.');
     $('#statsCard').hidden = true; updateInputCount(); renderRows(); $('#input').focus();
   });
   const inp = $('#input');
@@ -2415,19 +2569,19 @@ function bind() {
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      if (!state.running) $('#progText').textContent = 'Dropped file is too large (max 5 MB).';
+      if (!state.running) setProgStatus('Dropped file is too large (max 5 MB).');
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      const items = extractIndicators(String(reader.result || ''));
+      const items = extractIndicators(String(reader.result || ''), { onWarnings: ws => ws.forEach(w => log('err', w)) });
       if (!items.length) {
-        if (!state.running) $('#progText').textContent = `No indicators found in ${file.name}.`;
+        if (!state.running) setProgStatus(`No indicators found in ${file.name}.`);
         return;
       }
       inp.value = items.map(i => i.value).join('\n');
       updateInputCount();
-      if (!state.running) $('#progText').textContent = `Loaded ${items.length} indicator(s) from ${file.name} — hit Lookup & Enrich.`;
+      if (!state.running) setProgStatus(`Loaded ${items.length} indicator(s) from ${file.name}. Select Lookup & Enrich.`);
       log('inf', `Extracted ${items.length} indicator(s) from dropped file ${file.name}`);
     };
     reader.readAsText(file);
@@ -2437,9 +2591,7 @@ function bind() {
     $(sel).addEventListener('change', () => { savePrefs(); if (sel === '#optRefang') updateInputCount(); });
   });
   $$('#srcRow input[type="checkbox"]').forEach(cb => cb.addEventListener('change', savePrefs));
-  $$('#srcDetails [data-preset]').forEach(b => b.addEventListener('click', e => {
-    e.preventDefault();
-    e.stopPropagation();
+  $$('#srcPresets [data-preset]').forEach(b => b.addEventListener('click', () => {
     applyPreset(b.dataset.preset);
   }));
   // Filters & interactive stats
@@ -2503,7 +2655,6 @@ function bind() {
         if (r._open && !detailRow.children[1].innerHTML) detailRow.children[1].innerHTML = detailHtml(r);
         detailRow.hidden = !r._open;
       }
-      exp.textContent = r._open ? '▾' : '▸';
       exp.setAttribute('aria-expanded', r._open ? 'true' : 'false');
       return;
     }
